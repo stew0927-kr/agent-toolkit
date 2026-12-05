@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.pyo
+.claude/agent-hooks/
+.claude/settings.json.bak
+tmp/
+.venv/
+*.egg-info/

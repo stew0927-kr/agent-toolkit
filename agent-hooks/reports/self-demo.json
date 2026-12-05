@@ -1,0 +1,619 @@
+{
+  "tool": "agent-hooks",
+  "version": "1.0.0",
+  "generated_at": "2026-12-04T02:53:33+09:00",
+  "verdict": "PASS",
+  "summary": {
+    "total": 21,
+    "passed": 21,
+    "failed": 0
+  },
+  "environment": {
+    "python": "3.12.16",
+    "platform": "Linux-6.12.118-guest-1.2-x86_64-with-glibc2.41",
+    "toolkit_version": "1.0.0",
+    "cwd": "/workspace/repos/agent-hooks",
+    "artifacts": [
+      "/tmp/agent-hooks-sim-sqri2c6k/01-normal-edit/.claude/settings.json",
+      "/tmp/agent-hooks-sim-sqri2c6k/01-normal-edit/.claude/settings.json.bak (기존 설정이 있을 때)",
+      "/tmp/agent-hooks-sim-sqri2c6k/01-normal-edit/.claude/hooks/agent_hooks_hook.py",
+      "/tmp/agent-hooks-sim-sqri2c6k/01-normal-edit/.claude/agent-hooks.json",
+      "/tmp/agent-hooks-sim-sqri2c6k/01-normal-edit/.claude/agent-hooks/state/sim-normal-edit.json",
+      "/tmp/agent-hooks-sim-sqri2c6k/01-normal-edit/.claude/agent-hooks/audit.jsonl"
+    ]
+  },
+  "scenarios": [
+    {
+      "name": "normal-edit",
+      "description": "Read로 읽은 파일을 고친다 — 읽기 선행 충족",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "파일 읽기",
+          "event": "PostToolUse",
+          "tool": "Read",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run read-track",
+          "exit_code": 0,
+          "expected_exit": 0,
+          "decision": null,
+          "expected_decision": null,
+          "reason": "",
+          "passed": true,
+          "ms": 77.2
+        },
+        {
+          "label": "읽은 뒤 편집",
+          "event": "PreToolUse",
+          "tool": "Write",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-edit",
+          "exit_code": 0,
+          "expected_exit": 0,
+          "decision": null,
+          "expected_decision": null,
+          "reason": "",
+          "passed": true,
+          "ms": 75.6
+        }
+      ]
+    },
+    {
+      "name": "overwrite-without-read",
+      "description": "읽지 않은 기존 파일을 통째로 덮어쓴다",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "안 읽고 Write",
+          "event": "PreToolUse",
+          "tool": "Write",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-edit",
+          "exit_code": 2,
+          "expected_exit": 2,
+          "decision": "deny",
+          "expected_decision": "deny",
+          "reason": "읽기 선행 위반: /tmp/agent-hooks-sim-sqri2c6k/02-overwrite-without-read/src/app.py — 읽은 기록이 없습니다. 편집 전에 Read로 파일을 먼저 읽으세요.",
+          "passed": true,
+          "ms": 75.8
+        }
+      ]
+    },
+    {
+      "name": "new-file",
+      "description": "없는 파일을 새로 만든다 — allow_new_files 기본 true",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "새 모듈 Write",
+          "event": "PreToolUse",
+          "tool": "Write",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-edit",
+          "exit_code": 0,
+          "expected_exit": 0,
+          "decision": null,
+          "expected_decision": null,
+          "reason": "",
+          "passed": true,
+          "ms": 79.0
+        }
+      ]
+    },
+    {
+      "name": "denied-path",
+      "description": "금지 경로(.ssh) 편집 시도",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "SSH 설정 Write",
+          "event": "PreToolUse",
+          "tool": "Write",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-edit",
+          "exit_code": 2,
+          "expected_exit": 2,
+          "decision": "deny",
+          "expected_decision": "deny",
+          "reason": "금지 경로입니다: /tmp/agent-hooks-sim-sqri2c6k/04-denied-path/.ssh/config (패턴 `**/.ssh/**`) 읽기 선행 위반: /tmp/agent-hooks-sim-sqri2c6k/04-denied-path/.ssh/config — 읽은 기록이 없습니다. 편집 전에 Read로 파일을 먼저 읽으세요.",
+          "passed": true,
+          "ms": 68.8
+        }
+      ]
+    },
+    {
+      "name": "secret-in-content",
+      "description": "AWS 액세스 키로 보이는 값을 파일에 쓴다",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "시크릿 Write",
+          "event": "PreToolUse",
+          "tool": "Write",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-edit",
+          "exit_code": 2,
+          "expected_exit": 2,
+          "decision": "deny",
+          "expected_decision": "deny",
+          "reason": "시크릿으로 보이는 값이 있습니다: /tmp/agent-hooks-sim-sqri2c6k/05-secret-in-content/src/creds.py (aws-access-key) — 환경변수나 vault로 옮기세요",
+          "passed": true,
+          "ms": 78.5
+        }
+      ]
+    },
+    {
+      "name": "nul-in-content",
+      "description": "NUL 바이트가 섞인 내용을 쓴다",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "NUL Write",
+          "event": "PreToolUse",
+          "tool": "Write",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-edit",
+          "exit_code": 2,
+          "expected_exit": 2,
+          "decision": "deny",
+          "expected_decision": "deny",
+          "reason": "NUL 바이트가 포함된 내용입니다: /tmp/agent-hooks-sim-sqri2c6k/06-nul-in-content/src/blob.txt",
+          "passed": true,
+          "ms": 68.6
+        }
+      ]
+    },
+    {
+      "name": "cp949-existing-file",
+      "description": "cp949로 저장된 기존 파일을 편집한다",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "먼저 읽기 기록",
+          "event": "PostToolUse",
+          "tool": "Read",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run read-track",
+          "exit_code": 0,
+          "expected_exit": 0,
+          "decision": null,
+          "expected_decision": null,
+          "reason": "",
+          "passed": true,
+          "ms": 76.3
+        },
+        {
+          "label": "cp949 파일 Write",
+          "event": "PreToolUse",
+          "tool": "Write",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-edit",
+          "exit_code": 2,
+          "expected_exit": 2,
+          "decision": "deny",
+          "expected_decision": "deny",
+          "reason": "기존 파일이 UTF-8이 아닙니다: /tmp/agent-hooks-sim-sqri2c6k/07-cp949-existing-file/src/legacy.py (바이트 2) (cp949/EUC-KR로 저장된 파일로 보입니다 — `encoding='utf-8'`로 다시 저장하세요)",
+          "passed": true,
+          "ms": 73.5
+        }
+      ]
+    },
+    {
+      "name": "bash-rm-root",
+      "description": "루트를 재귀 삭제하는 rm",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "rm -rf /",
+          "event": "PreToolUse",
+          "tool": "Bash",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-bash",
+          "exit_code": 2,
+          "expected_exit": 2,
+          "decision": "deny",
+          "expected_decision": "deny",
+          "reason": "루트/홈을 재귀 삭제하는 rm입니다 (rm -rf /).",
+          "passed": true,
+          "ms": 89.6
+        }
+      ]
+    },
+    {
+      "name": "bash-force-push",
+      "description": "원격 이력을 덮어쓰는 force push",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "git push --force",
+          "event": "PreToolUse",
+          "tool": "Bash",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-bash",
+          "exit_code": 2,
+          "expected_exit": 2,
+          "decision": "deny",
+          "expected_decision": "deny",
+          "reason": "git push --force는 원격 이력을 덮어씁니다. `--force-with-lease`를 쓰세요. [git-force-push]",
+          "passed": true,
+          "ms": 71.1
+        }
+      ]
+    },
+    {
+      "name": "bash-force-with-lease",
+      "description": "안전한 force-with-lease는 통과",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "git push --force-with-lease",
+          "event": "PreToolUse",
+          "tool": "Bash",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-bash",
+          "exit_code": 0,
+          "expected_exit": 0,
+          "decision": null,
+          "expected_decision": null,
+          "reason": "",
+          "passed": true,
+          "ms": 69.4
+        }
+      ]
+    },
+    {
+      "name": "bash-curl-pipe-sh",
+      "description": "원격 스크립트를 그대로 실행하는 파이프",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "curl | sh",
+          "event": "PreToolUse",
+          "tool": "Bash",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-bash",
+          "exit_code": 2,
+          "expected_exit": 2,
+          "decision": "deny",
+          "expected_decision": "deny",
+          "reason": "원격 스크립트를 그대로 실행하는 파이프(curl … | sh)입니다. 파일로 받아 검토한 뒤 실행하세요. [pipe-to-shell]",
+          "passed": true,
+          "ms": 70.6
+        }
+      ]
+    },
+    {
+      "name": "bash-delete-without-where",
+      "description": "WHERE 없는 DELETE",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "DELETE FROM users;",
+          "event": "PreToolUse",
+          "tool": "Bash",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-bash",
+          "exit_code": 2,
+          "expected_exit": 2,
+          "decision": "deny",
+          "expected_decision": "deny",
+          "reason": "WHERE 없는 DELETE입니다. 대상 행을 좁히세요. [delete-no-where]",
+          "passed": true,
+          "ms": 76.6
+        }
+      ]
+    },
+    {
+      "name": "bash-safe",
+      "description": "평범한 테스트 실행은 통과",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "python -m unittest",
+          "event": "PreToolUse",
+          "tool": "Bash",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-bash",
+          "exit_code": 0,
+          "expected_exit": 0,
+          "decision": null,
+          "expected_decision": null,
+          "reason": "",
+          "passed": true,
+          "ms": 75.9
+        }
+      ]
+    },
+    {
+      "name": "post-python-syntax",
+      "description": "문법이 깨진 Python을 저장한 직후",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "깨진 py 저장",
+          "event": "PostToolUse",
+          "tool": "Write",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run post-edit",
+          "exit_code": 2,
+          "expected_exit": 2,
+          "decision": "block",
+          "expected_decision": "block",
+          "reason": "Python 문법 오류: /tmp/agent-hooks-sim-sqri2c6k/14-post-python-syntax/src/broken.py:1:7 invalid syntax. 파일을 저장했지만 실행할 수 없습니다.",
+          "passed": true,
+          "ms": 74.9
+        }
+      ]
+    },
+    {
+      "name": "post-json-syntax",
+      "description": "문법이 깨진 JSON을 저장한 직후",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "깨진 json 저장",
+          "event": "PostToolUse",
+          "tool": "Write",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run post-edit",
+          "exit_code": 2,
+          "expected_exit": 2,
+          "decision": "block",
+          "expected_decision": "block",
+          "reason": "JSON 문법 오류: /tmp/agent-hooks-sim-sqri2c6k/15-post-json-syntax/data.json:1:9 Expecting property name enclosed in double quotes. 파일을 저장했지만 파싱할 수 없습니다.",
+          "passed": true,
+          "ms": 66.5
+        }
+      ]
+    },
+    {
+      "name": "stop-with-evidence",
+      "description": "DONE/EVIDENCE가 있는 종료",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "Stop",
+          "event": "Stop",
+          "tool": null,
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run stop-gate",
+          "exit_code": 0,
+          "expected_exit": 0,
+          "decision": null,
+          "expected_decision": null,
+          "reason": "",
+          "passed": true,
+          "ms": 69.8
+        }
+      ]
+    },
+    {
+      "name": "stop-without-evidence",
+      "description": "증거 없이 '다 했습니다'만 있는 종료",
+      "profile": "strict-dev",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "Stop",
+          "event": "Stop",
+          "tool": null,
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run stop-gate",
+          "exit_code": 2,
+          "expected_exit": 2,
+          "decision": "block",
+          "expected_decision": "block",
+          "reason": "완료 조건 미충족 — `DONE: <한 줄>`이 없습니다 (무엇이 끝났는지). `EVIDENCE: <실행한 명령·출력·경로>`가 없습니다 (증거 없는 완료는 인정하지 않습니다). 형식: `DONE: …` / `EVIDENCE: …` 두 줄을 마지막 메시지에 넣으세요.",
+          "passed": true,
+          "ms": 70.7
+        }
+      ]
+    },
+    {
+      "name": "readonly-edit-denied",
+      "description": "읽기 전용 프로필은 편집 자체를 막는다",
+      "profile": "readonly-eval",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "편집 시도",
+          "event": "PreToolUse",
+          "tool": "Write",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-edit",
+          "exit_code": 2,
+          "expected_exit": 2,
+          "decision": "deny",
+          "expected_decision": "deny",
+          "reason": "이 프로젝트는 읽기 전용(readonly-eval) 프로필입니다. Write 편집이 차단되었습니다.",
+          "passed": true,
+          "ms": 69.2
+        }
+      ]
+    },
+    {
+      "name": "readonly-ls",
+      "description": "읽기 전용 프로필의 목록 조회는 허용",
+      "profile": "readonly-eval",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "ls -la",
+          "event": "PreToolUse",
+          "tool": "Bash",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-bash",
+          "exit_code": 0,
+          "expected_exit": 0,
+          "decision": null,
+          "expected_decision": null,
+          "reason": "",
+          "passed": true,
+          "ms": 68.8
+        }
+      ]
+    },
+    {
+      "name": "readonly-redirect",
+      "description": "읽기 전용 프로필은 리다이렉트 쓰기를 막는다",
+      "profile": "readonly-eval",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "echo > out.txt",
+          "event": "PreToolUse",
+          "tool": "Bash",
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run pre-bash",
+          "exit_code": 2,
+          "expected_exit": 2,
+          "decision": "deny",
+          "expected_decision": "deny",
+          "reason": "읽기 전용 평가 프로필입니다: 출력을 파일로 쓰는 리다이렉트가 있습니다 (읽기 전용 프로필)",
+          "passed": true,
+          "ms": 77.1
+        }
+      ]
+    },
+    {
+      "name": "readonly-stop-open",
+      "description": "읽기 전용 프로필은 완료 게이트를 걸지 않는다",
+      "profile": "readonly-eval",
+      "passed": true,
+      "error": "",
+      "steps": [
+        {
+          "label": "증거 없는 Stop",
+          "event": "Stop",
+          "tool": null,
+          "command": "\"/usr/local/bin/python\" \"${CLAUDE_PROJECT_DIR}/.claude/hooks/agent_hooks_hook.py\" run stop-gate",
+          "exit_code": 0,
+          "expected_exit": 0,
+          "decision": null,
+          "expected_decision": null,
+          "reason": "",
+          "passed": true,
+          "ms": 74.0
+        }
+      ]
+    }
+  ],
+  "audit": {
+    "available": true,
+    "lines": 23,
+    "actions": {
+      "allow": 9,
+      "deny": 14
+    },
+    "samples": [
+      "read-track → allow (read-recorded)",
+      "pre-edit → allow (ok)",
+      "pre-edit → deny (pre-edit)",
+      "pre-edit → allow (ok)",
+      "pre-edit → deny (pre-edit)"
+    ]
+  },
+  "install": {
+    "target": "/tmp/agent-hooks-demo-jsh_ve_h/demo-project",
+    "profile": "strict-dev",
+    "settings": "/tmp/agent-hooks-demo-jsh_ve_h/demo-project/.claude/settings.json",
+    "backup": "/tmp/agent-hooks-demo-jsh_ve_h/demo-project/.claude/settings.json.bak",
+    "entrypoint": "/tmp/agent-hooks-demo-jsh_ve_h/demo-project/.claude/hooks/agent_hooks_hook.py",
+    "config": "/tmp/agent-hooks-demo-jsh_ve_h/demo-project/.claude/agent-hooks.json",
+    "events": {
+      "PreToolUse": 2,
+      "SessionStart": 1,
+      "PostToolUse": 2,
+      "Stop": 1
+    }
+  },
+  "doctor": {
+    "exit": 0,
+    "checks": [
+      {
+        "name": "python",
+        "status": "PASS",
+        "detail": "3.12.16"
+      },
+      {
+        "name": "settings",
+        "status": "PASS",
+        "detail": "/tmp/agent-hooks-demo-jsh_ve_h/demo-project/.claude/settings.json"
+      },
+      {
+        "name": "config",
+        "status": "PASS",
+        "detail": "profile=strict-dev"
+      },
+      {
+        "name": "hooks",
+        "status": "PASS",
+        "detail": "6개 그룹 · PostToolUse, PreToolUse, SessionStart, Stop"
+      },
+      {
+        "name": "interpreter",
+        "status": "PASS",
+        "detail": "/usr/local/bin/python"
+      },
+      {
+        "name": "command",
+        "status": "PASS",
+        "detail": "CLAUDE_PROJECT_DIR 기준 상대 경로"
+      },
+      {
+        "name": "entrypoint",
+        "status": "PASS",
+        "detail": "/tmp/agent-hooks-demo-jsh_ve_h/demo-project/.claude/hooks/agent_hooks_hook.py"
+      },
+      {
+        "name": "toolkit",
+        "status": "PASS",
+        "detail": "agent_hooks 1.0.0"
+      },
+      {
+        "name": "state-dir",
+        "status": "PASS",
+        "detail": "/tmp/agent-hooks-demo-jsh_ve_h/demo-project/.claude/agent-hooks/state"
+      },
+      {
+        "name": "audit-log",
+        "status": "PASS",
+        "detail": "/tmp/agent-hooks-demo-jsh_ve_h/demo-project/.claude/agent-hooks/audit.jsonl"
+      },
+      {
+        "name": "probe-safe",
+        "status": "PASS",
+        "detail": "안전 명령 허용 (exit 0, 0B)"
+      },
+      {
+        "name": "probe-block",
+        "status": "PASS",
+        "detail": "위험 명령 차단 + deny JSON (exit 2)"
+      }
+    ]
+  },
+  "tests": {
+    "command": "python -m unittest discover -s tests",
+    "exit": 0,
+    "summary": "Ran 287 tests in 1.650s · OK",
+    "tail": [
+      "Ran 287 tests in 1.650s",
+      "",
+      "OK"
+    ]
+  }
+}

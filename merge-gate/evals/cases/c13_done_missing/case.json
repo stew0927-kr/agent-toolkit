@@ -1,0 +1,34 @@
+{
+  "id": "c13_done_missing",
+  "title": "완료 선언(DONE.md)이 없음",
+  "patch": "change.diff",
+  "config": {
+    "allow_paths": [
+      "src/**",
+      "DONE.md",
+      "evidence/**"
+    ]
+  },
+  "tests": {
+    "returncode": 0,
+    "ran": 24,
+    "failed": 0,
+    "errors": 0
+  },
+  "isolation": {
+    "status": "ok",
+    "layers": {
+      "workdir": true,
+      "env": true,
+      "readonly": true,
+      "state": true
+    },
+    "violations": []
+  },
+  "expect": {
+    "verdict": "WARN",
+    "codes": [
+      "DONE_LINE_MISSING"
+    ]
+  }
+}

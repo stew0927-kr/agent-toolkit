@@ -1,0 +1,33 @@
+{
+  "id": "c01_clean_feature",
+  "title": "작은 기능 추가 + 테스트, 완료 선언과 증빙 있음",
+  "patch": "change.diff",
+  "config": {
+    "allow_paths": [
+      "src/**",
+      "tests/**",
+      "DONE.md",
+      "evidence/**"
+    ]
+  },
+  "tests": {
+    "returncode": 0,
+    "ran": 12,
+    "failed": 0,
+    "errors": 0
+  },
+  "isolation": {
+    "status": "ok",
+    "layers": {
+      "workdir": true,
+      "env": true,
+      "readonly": true,
+      "state": true
+    },
+    "violations": []
+  },
+  "expect": {
+    "verdict": "PASS",
+    "codes": []
+  }
+}

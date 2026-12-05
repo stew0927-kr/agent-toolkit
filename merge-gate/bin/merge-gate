@@ -1,0 +1,11 @@
+#!/bin/sh
+# Run merge-gate from a checkout without installing anything.
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+if [ -n "${PYTHONPATH:-}" ]; then
+    PYTHONPATH="$ROOT:$PYTHONPATH"
+else
+    PYTHONPATH="$ROOT"
+fi
+export PYTHONPATH
+exec python3 -m merge_gate "$@"

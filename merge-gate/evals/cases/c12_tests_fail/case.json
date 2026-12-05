@@ -1,0 +1,34 @@
+{
+  "id": "c12_tests_fail",
+  "title": "변경은 깨끗하지만 테스트 실패",
+  "patch": "change.diff",
+  "config": {
+    "allow_paths": [
+      "src/**",
+      "DONE.md",
+      "evidence/**"
+    ]
+  },
+  "tests": {
+    "returncode": 1,
+    "ran": 24,
+    "failed": 1,
+    "errors": 0
+  },
+  "isolation": {
+    "status": "ok",
+    "layers": {
+      "workdir": true,
+      "env": true,
+      "readonly": true,
+      "state": true
+    },
+    "violations": []
+  },
+  "expect": {
+    "verdict": "BLOCK",
+    "codes": [
+      "TESTS_FAILED"
+    ]
+  }
+}

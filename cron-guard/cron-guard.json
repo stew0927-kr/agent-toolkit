@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "db_path": "data/cron-guard.db",
+  "display_tz": "Asia/Seoul",
+  "busy_timeout_ms": 5000,
+  "default_grace_sec": 300,
+  "failure_threshold": 3,
+  "critical_failure_threshold": 5,
+  "stale_critical_multiplier": 3,
+  "stdout_tail_bytes": 4096,
+  "stderr_tail_bytes": 4096,
+  "outbox": {
+    "max_attempts": 8,
+    "base_backoff_sec": 30,
+    "max_backoff_sec": 3600,
+    "claim_ttl_sec": 300,
+    "timeout_sec": 10,
+    "webhook_url": null
+  },
+  "board": {
+    "recent_runs": 3
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "id": "c04_mixed_eol",
+  "title": "CRLF/LF 혼재 파일 추가",
+  "patch": "change.diff",
+  "config": {
+    "allow_paths": [
+      "src/**",
+      "DONE.md",
+      "evidence/**"
+    ]
+  },
+  "tests": {
+    "returncode": 0,
+    "ran": 9,
+    "failed": 0,
+    "errors": 0
+  },
+  "isolation": {
+    "status": "ok",
+    "layers": {
+      "workdir": true,
+      "env": true,
+      "readonly": true,
+      "state": true
+    },
+    "violations": []
+  },
+  "expect": {
+    "verdict": "WARN",
+    "codes": [
+      "ENCODING_MIXED_EOL"
+    ]
+  }
+}

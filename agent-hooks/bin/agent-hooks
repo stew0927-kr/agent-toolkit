@@ -1,0 +1,16 @@
+#!/bin/sh
+# agent-hooks 런처 — 어느 디렉터리에서 불러도 저장소 패키지를 찾는다.
+set -eu
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(dirname "$HERE")
+PY=${PYTHON:-python3}
+if ! command -v "$PY" >/dev/null 2>&1; then
+  PY=python
+fi
+if [ -n "${PYTHONPATH:-}" ]; then
+  PYTHONPATH="$ROOT:$PYTHONPATH"
+else
+  PYTHONPATH="$ROOT"
+fi
+export PYTHONPATH
+exec "$PY" -m agent_hooks "$@"

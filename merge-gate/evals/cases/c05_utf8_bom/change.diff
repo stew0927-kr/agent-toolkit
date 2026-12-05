@@ -1,0 +1,7 @@
+diff --git a/src/bom.py b/src/bom.py
+new file mode 100644
+index 0000000..5092d4a
+--- /dev/null
++++ b/src/bom.py
+@@ -0,0 +1 @@
++﻿VALUE = 1

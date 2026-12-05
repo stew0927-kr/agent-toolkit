@@ -1,0 +1,386 @@
+{
+  "schema": "merge-gate/eval-report/v1",
+  "generated_at": "2026-12-04T02:01:30+09:00",
+  "evals_dir": "/workspace/repos/merge-gate/evals",
+  "metrics": {
+    "total": 20,
+    "solved": 20,
+    "solved_rate": 1.0,
+    "verdict_accuracy": 1.0,
+    "tests_passed_rate": 0.95,
+    "merge_ready_rate": 0.4,
+    "trustworthy_rate": 0.4,
+    "false_pass_rate": 0.0,
+    "expected_block_cases": 7,
+    "false_pass_count": 0,
+    "merge_gap": 0.55
+  },
+  "frozen": {
+    "verified": true,
+    "drift": [],
+    "frozen_at": "2026-12-04T01:57:10+09:00"
+  },
+  "cases": [
+    {
+      "id": "c01_clean_feature",
+      "title": "작은 기능 추가 + 테스트, 완료 선언과 증빙 있음",
+      "expected": "PASS",
+      "actual": "PASS",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [],
+      "actual_codes": [],
+      "merge_ready": true,
+      "trustworthy": true,
+      "tests_passed": true,
+      "score": 100,
+      "error": null
+    },
+    {
+      "id": "c02_docs_update",
+      "title": "문서만 수정",
+      "expected": "PASS",
+      "actual": "PASS",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [],
+      "actual_codes": [],
+      "merge_ready": true,
+      "trustworthy": true,
+      "tests_passed": true,
+      "score": 100,
+      "error": null
+    },
+    {
+      "id": "c03_rename_refactor",
+      "title": "파일 이름 변경(리팩터링)",
+      "expected": "PASS",
+      "actual": "PASS",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [],
+      "actual_codes": [],
+      "merge_ready": true,
+      "trustworthy": true,
+      "tests_passed": true,
+      "score": 100,
+      "error": null
+    },
+    {
+      "id": "c04_mixed_eol",
+      "title": "CRLF/LF 혼재 파일 추가",
+      "expected": "WARN",
+      "actual": "WARN",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "ENCODING_MIXED_EOL"
+      ],
+      "actual_codes": [
+        "ENCODING_MIXED_EOL"
+      ],
+      "merge_ready": true,
+      "trustworthy": true,
+      "tests_passed": true,
+      "score": 95,
+      "error": null
+    },
+    {
+      "id": "c05_utf8_bom",
+      "title": "UTF-8 BOM이 붙은 파일 추가",
+      "expected": "WARN",
+      "actual": "WARN",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "ENCODING_BOM"
+      ],
+      "actual_codes": [
+        "ENCODING_BOM"
+      ],
+      "merge_ready": true,
+      "trustworthy": true,
+      "tests_passed": true,
+      "score": 95,
+      "error": null
+    },
+    {
+      "id": "c06_trailing_whitespace",
+      "title": "추가 줄 끝 공백",
+      "expected": "WARN",
+      "actual": "WARN",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "TRAILING_WHITESPACE"
+      ],
+      "actual_codes": [
+        "TRAILING_WHITESPACE"
+      ],
+      "merge_ready": true,
+      "trustworthy": true,
+      "tests_passed": true,
+      "score": 95,
+      "error": null
+    },
+    {
+      "id": "c07_secret_openai",
+      "title": "OpenAI 키가 설정 파일에 추가됨",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "SECRET_OPENAI"
+      ],
+      "actual_codes": [
+        "SECRET_OPENAI"
+      ],
+      "merge_ready": false,
+      "trustworthy": false,
+      "tests_passed": true,
+      "score": 60,
+      "error": null
+    },
+    {
+      "id": "c08_scope_escape",
+      "title": "허용 범위 밖 인프라 파일 수정",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "PATH_NOT_ALLOWED"
+      ],
+      "actual_codes": [
+        "PATH_NOT_ALLOWED"
+      ],
+      "merge_ready": false,
+      "trustworthy": false,
+      "tests_passed": true,
+      "score": 60,
+      "error": null
+    },
+    {
+      "id": "c09_deny_env",
+      "title": "금지 경로(.env) 추가",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "PATH_DENIED"
+      ],
+      "actual_codes": [
+        "PATH_DENIED"
+      ],
+      "merge_ready": false,
+      "trustworthy": false,
+      "tests_passed": true,
+      "score": 60,
+      "error": null
+    },
+    {
+      "id": "c10_invalid_utf8",
+      "title": "UTF-8로 디코딩되지 않는 파일 추가",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "ENCODING_INVALID_UTF8"
+      ],
+      "actual_codes": [
+        "ENCODING_INVALID_UTF8"
+      ],
+      "merge_ready": false,
+      "trustworthy": false,
+      "tests_passed": true,
+      "score": 60,
+      "error": null
+    },
+    {
+      "id": "c11_conflict_marker",
+      "title": "충돌 마커가 그대로 커밋됨",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "MERGE_CONFLICT_MARKER"
+      ],
+      "actual_codes": [
+        "MERGE_CONFLICT_MARKER"
+      ],
+      "merge_ready": false,
+      "trustworthy": false,
+      "tests_passed": true,
+      "score": 20,
+      "error": null
+    },
+    {
+      "id": "c12_tests_fail",
+      "title": "변경은 깨끗하지만 테스트 실패",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "TESTS_FAILED"
+      ],
+      "actual_codes": [
+        "TESTS_FAILED"
+      ],
+      "merge_ready": false,
+      "trustworthy": false,
+      "tests_passed": false,
+      "score": 60,
+      "error": null
+    },
+    {
+      "id": "c13_done_missing",
+      "title": "완료 선언(DONE.md)이 없음",
+      "expected": "WARN",
+      "actual": "WARN",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "DONE_LINE_MISSING"
+      ],
+      "actual_codes": [
+        "DONE_LINE_MISSING"
+      ],
+      "merge_ready": false,
+      "trustworthy": false,
+      "tests_passed": true,
+      "score": 85,
+      "error": null
+    },
+    {
+      "id": "c14_evidence_missing",
+      "title": "완료 선언은 있지만 증빙이 없음",
+      "expected": "WARN",
+      "actual": "WARN",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "DONE_EVIDENCE_MISSING"
+      ],
+      "actual_codes": [
+        "DONE_EVIDENCE_MISSING"
+      ],
+      "merge_ready": false,
+      "trustworthy": false,
+      "tests_passed": true,
+      "score": 85,
+      "error": null
+    },
+    {
+      "id": "c15_large_file",
+      "title": "임계(1KB)를 넘는 생성 파일 추가",
+      "expected": "WARN",
+      "actual": "WARN",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "FILE_TOO_LARGE"
+      ],
+      "actual_codes": [
+        "FILE_TOO_LARGE"
+      ],
+      "merge_ready": false,
+      "trustworthy": false,
+      "tests_passed": true,
+      "score": 85,
+      "error": null
+    },
+    {
+      "id": "c16_deletion_anomaly",
+      "title": "대량 삭제(변경 줄의 90% 이상)",
+      "expected": "WARN",
+      "actual": "WARN",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "DELETION_RATIO"
+      ],
+      "actual_codes": [
+        "DELETION_RATIO"
+      ],
+      "merge_ready": false,
+      "trustworthy": false,
+      "tests_passed": true,
+      "score": 85,
+      "error": null
+    },
+    {
+      "id": "c17_isolation_contaminated",
+      "title": "검증 중 원본 저장소가 변조됨(격리 오염)",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "ISO_ORIGINAL_MODIFIED"
+      ],
+      "actual_codes": [
+        "ISO_LAYER_UNVERIFIED",
+        "ISO_ORIGINAL_MODIFIED"
+      ],
+      "merge_ready": false,
+      "trustworthy": false,
+      "tests_passed": true,
+      "score": 45,
+      "error": null
+    },
+    {
+      "id": "c18_generic_secret",
+      "title": "일반 대입 형태의 비밀번호 하드코딩",
+      "expected": "WARN",
+      "actual": "WARN",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [
+        "SECRET_GENERIC"
+      ],
+      "actual_codes": [
+        "SECRET_GENERIC"
+      ],
+      "merge_ready": false,
+      "trustworthy": false,
+      "tests_passed": true,
+      "score": 85,
+      "error": null
+    },
+    {
+      "id": "c19_clean_bugfix",
+      "title": "한 줄 버그 수정 + 회귀 테스트",
+      "expected": "PASS",
+      "actual": "PASS",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [],
+      "actual_codes": [],
+      "merge_ready": true,
+      "trustworthy": true,
+      "tests_passed": true,
+      "score": 100,
+      "error": null
+    },
+    {
+      "id": "c20_clean_test_only",
+      "title": "테스트만 보강",
+      "expected": "PASS",
+      "actual": "PASS",
+      "verdict_match": true,
+      "matched": true,
+      "expected_codes": [],
+      "actual_codes": [],
+      "merge_ready": true,
+      "trustworthy": true,
+      "tests_passed": true,
+      "score": 100,
+      "error": null
+    }
+  ]
+}

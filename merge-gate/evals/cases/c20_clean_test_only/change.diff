@@ -1,0 +1,11 @@
+diff --git a/tests/test_app.py b/tests/test_app.py
+index da512b9..0d8c139 100644
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -6,3 +6,6 @@ from src.app import add
+ class AppTests(unittest.TestCase):
+     def test_add(self):
+         self.assertEqual(add(1, 2), 3)
++
++    def test_zero(self):
++        self.assertEqual(add(0, 0), 0)

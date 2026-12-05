@@ -1,0 +1,33 @@
+{
+  "id": "c20_clean_test_only",
+  "title": "테스트만 보강",
+  "patch": "change.diff",
+  "config": {
+    "allow_paths": [
+      "src/**",
+      "tests/**",
+      "DONE.md",
+      "evidence/**"
+    ]
+  },
+  "tests": {
+    "returncode": 0,
+    "ran": 13,
+    "failed": 0,
+    "errors": 0
+  },
+  "isolation": {
+    "status": "ok",
+    "layers": {
+      "workdir": true,
+      "env": true,
+      "readonly": true,
+      "state": true
+    },
+    "violations": []
+  },
+  "expect": {
+    "verdict": "PASS",
+    "codes": []
+  }
+}

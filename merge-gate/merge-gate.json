@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "allow_paths": [
+    "merge_gate/**",
+    "tests/**",
+    "evals/**",
+    "docs/**",
+    "reports/**",
+    "bin/**",
+    ".github/**",
+    "README.md",
+    "DONE.md",
+    "merge-gate.json",
+    ".gitignore"
+  ],
+  "fixture_paths": [
+    "evals/cases/**"
+  ],
+  "deny_paths": [
+    ".env",
+    "**/.env",
+    "secrets/**",
+    "**/secrets/**",
+    "**/*.pem",
+    "**/*.key",
+    "**/id_rsa"
+  ],
+  "max_file_bytes": 1048576,
+  "max_added_lines": 8000,
+  "max_file_bytes_block": 5242880,
+  "deletion_ratio_warn": 0.6,
+  "deleted_files_ratio_warn": 0.4,
+  "done_line_file": "DONE.md",
+  "done_line_prefix": "DONE:",
+  "evidence_prefix": "EVIDENCE:",
+  "evidence_required": true,
+  "isolation": {
+    "timeout_s": 600,
+    "allow_network": false,
+    "forbid_patterns": ["memory/", ".ssh", ".aws", ".config/gh", ".pickle", ".netrc", ".npmrc"]
+  }
+}

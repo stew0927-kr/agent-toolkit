@@ -1,0 +1,12 @@
+#!/bin/sh
+# cron-guard 런처 — 어느 디렉터리에서 불러도 저장소 패키지를 찾는다.
+set -eu
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+ROOT=$(dirname "$HERE")
+PY=${PYTHON:-python3}
+if ! command -v "$PY" >/dev/null 2>&1; then
+  PY=python
+fi
+PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH
+exec "$PY" -m cron_guard "$@"

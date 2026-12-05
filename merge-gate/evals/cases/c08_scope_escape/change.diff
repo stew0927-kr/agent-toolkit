@@ -1,0 +1,9 @@
+diff --git a/infra/prod.tf b/infra/prod.tf
+index 64cbf62..e09baf2 100644
+--- a/infra/prod.tf
++++ b/infra/prod.tf
+@@ -1 +1,3 @@
+-resource "aws_instance" "web" {}
++resource "aws_instance" "web" {
++  instance_type = "m5.large"
++}

@@ -1,0 +1,27 @@
+diff --git a/src/app.py b/src/app.py
+index ea8b738..4051f0d 100644
+--- a/src/app.py
++++ b/src/app.py
+@@ -4,3 +4,7 @@ def greet(name):
+ 
+ def add(a, b):
+     return a + b
++
++
++def multiply(a, b):
++    return a * b
+diff --git a/tests/test_app.py b/tests/test_app.py
+index da512b9..fc56f37 100644
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -6,3 +6,10 @@ from src.app import add
+ class AppTests(unittest.TestCase):
+     def test_add(self):
+         self.assertEqual(add(1, 2), 3)
++
++
++class MultiplyTests(unittest.TestCase):
++    def test_multiply(self):
++        from src.app import multiply
++
++        self.assertEqual(multiply(2, 3), 6)

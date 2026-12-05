@@ -1,0 +1,21 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# --- 런타임 데이터 ---
+data/
+*.db
+*.db-wal
+*.db-shm
+
+# --- OS/에디터 ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# --- 실측 임시 ---
+tmp/

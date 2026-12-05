@@ -1,0 +1,21 @@
+diff --git a/src/app.py b/src/app.py
+index ea8b738..32aca36 100644
+--- a/src/app.py
++++ b/src/app.py
+@@ -3,4 +3,4 @@ def greet(name):
+ 
+ 
+ def add(a, b):
+-    return a + b
++    return int(a) + int(b)
+diff --git a/tests/test_app.py b/tests/test_app.py
+index da512b9..7f886d7 100644
+--- a/tests/test_app.py
++++ b/tests/test_app.py
+@@ -6,3 +6,6 @@ from src.app import add
+ class AppTests(unittest.TestCase):
+     def test_add(self):
+         self.assertEqual(add(1, 2), 3)
++
++    def test_string_input(self):
++        self.assertEqual(add('1', '2'), 3)

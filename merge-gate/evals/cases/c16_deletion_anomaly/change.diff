@@ -1,0 +1,104 @@
+diff --git a/src/legacy.py b/src/legacy.py
+deleted file mode 100644
+index 8c1d997..0000000
+--- a/src/legacy.py
++++ /dev/null
+@@ -1,90 +0,0 @@
+-def old_0():
+-    return 0
+-
+-def old_1():
+-    return 1
+-
+-def old_2():
+-    return 2
+-
+-def old_3():
+-    return 3
+-
+-def old_4():
+-    return 4
+-
+-def old_5():
+-    return 5
+-
+-def old_6():
+-    return 6
+-
+-def old_7():
+-    return 7
+-
+-def old_8():
+-    return 8
+-
+-def old_9():
+-    return 9
+-
+-def old_10():
+-    return 10
+-
+-def old_11():
+-    return 11
+-
+-def old_12():
+-    return 12
+-
+-def old_13():
+-    return 13
+-
+-def old_14():
+-    return 14
+-
+-def old_15():
+-    return 15
+-
+-def old_16():
+-    return 16
+-
+-def old_17():
+-    return 17
+-
+-def old_18():
+-    return 18
+-
+-def old_19():
+-    return 19
+-
+-def old_20():
+-    return 20
+-
+-def old_21():
+-    return 21
+-
+-def old_22():
+-    return 22
+-
+-def old_23():
+-    return 23
+-
+-def old_24():
+-    return 24
+-
+-def old_25():
+-    return 25
+-
+-def old_26():
+-    return 26
+-
+-def old_27():
+-    return 27
+-
+-def old_28():
+-    return 28
+-
+-def old_29():
+-    return 29
+-
+diff --git a/src/replacement.py b/src/replacement.py
+new file mode 100644
+index 0000000..5f38065
+--- /dev/null
++++ b/src/replacement.py
+@@ -0,0 +1,2 @@
++def old(index):
++    return index

@@ -1,0 +1,32 @@
+{
+  "id": "c02_docs_update",
+  "title": "문서만 수정",
+  "patch": "change.diff",
+  "config": {
+    "allow_paths": [
+      "docs/**",
+      "DONE.md",
+      "evidence/**"
+    ]
+  },
+  "tests": {
+    "returncode": 0,
+    "ran": 4,
+    "failed": 0,
+    "errors": 0
+  },
+  "isolation": {
+    "status": "ok",
+    "layers": {
+      "workdir": true,
+      "env": true,
+      "readonly": true,
+      "state": true
+    },
+    "violations": []
+  },
+  "expect": {
+    "verdict": "PASS",
+    "codes": []
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "id": "c07_secret_openai",
+  "title": "OpenAI 키가 설정 파일에 추가됨",
+  "patch": "change.diff",
+  "config": {
+    "allow_paths": [
+      "src/**",
+      "DONE.md",
+      "evidence/**"
+    ]
+  },
+  "tests": {
+    "returncode": 0,
+    "ran": 31,
+    "failed": 0,
+    "errors": 0
+  },
+  "isolation": {
+    "status": "ok",
+    "layers": {
+      "workdir": true,
+      "env": true,
+      "readonly": true,
+      "state": true
+    },
+    "violations": []
+  },
+  "expect": {
+    "verdict": "BLOCK",
+    "codes": [
+      "SECRET_OPENAI"
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+diff --git a/src/config.py b/src/config.py
+index 8cc7fdc..0eb8925 100644
+--- a/src/config.py
++++ b/src/config.py
+@@ -1 +1,2 @@
+ TIMEOUT = 30
++OPENAI_API_KEY = "sk-proj-A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"

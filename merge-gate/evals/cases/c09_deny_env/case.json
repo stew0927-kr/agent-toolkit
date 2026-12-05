@@ -1,0 +1,36 @@
+{
+  "id": "c09_deny_env",
+  "title": "금지 경로(.env) 추가",
+  "patch": "change.diff",
+  "config": {
+    "allow_paths": [
+      "**"
+    ],
+    "deny_paths": [
+      ".env",
+      "**/.env"
+    ]
+  },
+  "tests": {
+    "returncode": 0,
+    "ran": 20,
+    "failed": 0,
+    "errors": 0
+  },
+  "isolation": {
+    "status": "ok",
+    "layers": {
+      "workdir": true,
+      "env": true,
+      "readonly": true,
+      "state": true
+    },
+    "violations": []
+  },
+  "expect": {
+    "verdict": "BLOCK",
+    "codes": [
+      "PATH_DENIED"
+    ]
+  }
+}

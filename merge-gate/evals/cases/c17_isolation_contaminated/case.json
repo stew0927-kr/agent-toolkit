@@ -1,0 +1,40 @@
+{
+  "id": "c17_isolation_contaminated",
+  "title": "검증 중 원본 저장소가 변조됨(격리 오염)",
+  "patch": "change.diff",
+  "config": {
+    "allow_paths": [
+      "src/**",
+      "DONE.md",
+      "evidence/**"
+    ]
+  },
+  "tests": {
+    "returncode": 0,
+    "ran": 24,
+    "failed": 0,
+    "errors": 0
+  },
+  "isolation": {
+    "status": "contaminated",
+    "layers": {
+      "workdir": true,
+      "env": true,
+      "readonly": false,
+      "state": true
+    },
+    "violations": [
+      {
+        "code": "ISO_ORIGINAL_MODIFIED",
+        "path": "README.md",
+        "change": "modified"
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "BLOCK",
+    "codes": [
+      "ISO_ORIGINAL_MODIFIED"
+    ]
+  }
+}

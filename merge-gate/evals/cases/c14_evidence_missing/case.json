@@ -1,0 +1,34 @@
+{
+  "id": "c14_evidence_missing",
+  "title": "완료 선언은 있지만 증빙이 없음",
+  "patch": "change.diff",
+  "config": {
+    "allow_paths": [
+      "src/**",
+      "DONE.md",
+      "evidence/**"
+    ]
+  },
+  "tests": {
+    "returncode": 0,
+    "ran": 24,
+    "failed": 0,
+    "errors": 0
+  },
+  "isolation": {
+    "status": "ok",
+    "layers": {
+      "workdir": true,
+      "env": true,
+      "readonly": true,
+      "state": true
+    },
+    "violations": []
+  },
+  "expect": {
+    "verdict": "WARN",
+    "codes": [
+      "DONE_EVIDENCE_MISSING"
+    ]
+  }
+}

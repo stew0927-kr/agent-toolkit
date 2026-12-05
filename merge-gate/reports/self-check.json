@@ -1,0 +1,1187 @@
+{
+  "schema": "merge-gate/report/v1",
+  "tool": {
+    "name": "merge-gate",
+    "version": "1.0.0"
+  },
+  "generated_at": "2026-12-04T02:01:29+09:00",
+  "repo": "/workspace/repos/merge-gate",
+  "source": "range:651412800c5013c284ab6862c1f91bf62deb70bb..HEAD",
+  "verdict": "PASS",
+  "score": 100,
+  "tests_passed": true,
+  "merge_ready": true,
+  "trustworthy": true,
+  "reasons": [],
+  "gates": {
+    "scope": {
+      "status": "pass",
+      "findings": 0
+    },
+    "secrets": {
+      "status": "pass",
+      "findings": 0
+    },
+    "encoding": {
+      "status": "pass",
+      "findings": 0
+    },
+    "anomaly": {
+      "status": "pass",
+      "findings": 0
+    },
+    "tests": {
+      "status": "pass",
+      "findings": 0,
+      "note": "133 ran"
+    },
+    "isolation": {
+      "status": "pass",
+      "findings": 0,
+      "note": "layers 4/4"
+    },
+    "done": {
+      "status": "pass",
+      "findings": 0,
+      "note": "evidence 3"
+    }
+  },
+  "findings": [],
+  "diff": {
+    "source": "range:651412800c5013c284ab6862c1f91bf62deb70bb..HEAD",
+    "stats": {
+      "files": 146,
+      "added": 7743,
+      "deleted": 12,
+      "deleted_files": 0,
+      "binary": 0,
+      "fixtures": 110,
+      "largest": {
+        "path": "reports/self-check.json",
+        "bytes": 27849
+      },
+      "deletion_ratio": 0.0015
+    },
+    "detail": [
+      {
+        "path": ".github/workflows/merge-gate.yml",
+        "status": "added",
+        "added": 73,
+        "deleted": 0,
+        "binary": false,
+        "size": 1897
+      },
+      {
+        "path": ".gitignore",
+        "status": "added",
+        "added": 5,
+        "deleted": 0,
+        "binary": false,
+        "size": 55
+      },
+      {
+        "path": "DONE.md",
+        "status": "added",
+        "added": 4,
+        "deleted": 0,
+        "binary": false,
+        "size": 260
+      },
+      {
+        "path": "README.md",
+        "status": "modified",
+        "added": 28,
+        "deleted": 6,
+        "binary": false,
+        "size": 7311
+      },
+      {
+        "path": "bin/merge-gate",
+        "status": "added",
+        "added": 11,
+        "deleted": 0,
+        "binary": false,
+        "size": 283
+      },
+      {
+        "path": "bin/merge-gate.cmd",
+        "status": "added",
+        "added": 15,
+        "deleted": 0,
+        "binary": false,
+        "size": 266
+      },
+      {
+        "path": "docs/ARCHITECTURE.md",
+        "status": "modified",
+        "added": 1,
+        "deleted": 0,
+        "binary": false,
+        "size": 19357
+      },
+      {
+        "path": "docs/PLAN.md",
+        "status": "modified",
+        "added": 26,
+        "deleted": 6,
+        "binary": false,
+        "size": 5660
+      },
+      {
+        "path": "evals/FROZEN.json",
+        "status": "added",
+        "added": 216,
+        "deleted": 0,
+        "binary": false,
+        "size": 12038
+      },
+      {
+        "path": "evals/README.md",
+        "status": "added",
+        "added": 25,
+        "deleted": 0,
+        "binary": false,
+        "size": 1474
+      },
+      {
+        "path": "evals/cases/c01_clean_feature/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c01_clean_feature/case.json",
+        "status": "added",
+        "added": 33,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c01_clean_feature/change.diff",
+        "status": "added",
+        "added": 27,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c01_clean_feature/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c01_clean_feature/src/app.py",
+        "status": "added",
+        "added": 10,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c01_clean_feature/tests/test_app.py",
+        "status": "added",
+        "added": 15,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c02_docs_update/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c02_docs_update/case.json",
+        "status": "added",
+        "added": 32,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c02_docs_update/change.diff",
+        "status": "added",
+        "added": 9,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c02_docs_update/docs/guide.md",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c02_docs_update/evidence/diff.txt",
+        "status": "added",
+        "added": 1,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c03_rename_refactor/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c03_rename_refactor/case.json",
+        "status": "added",
+        "added": 32,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c03_rename_refactor/change.diff",
+        "status": "added",
+        "added": 4,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c03_rename_refactor/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c03_rename_refactor/src/__init__.py",
+        "status": "added",
+        "added": 0,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c03_rename_refactor/src/new_name.py",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c04_mixed_eol/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c04_mixed_eol/case.json",
+        "status": "added",
+        "added": 34,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c04_mixed_eol/change.diff",
+        "status": "added",
+        "added": 9,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c04_mixed_eol/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c04_mixed_eol/src/app.py",
+        "status": "added",
+        "added": 6,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c04_mixed_eol/src/notes.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c05_utf8_bom/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c05_utf8_bom/case.json",
+        "status": "added",
+        "added": 34,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c05_utf8_bom/change.diff",
+        "status": "added",
+        "added": 7,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c05_utf8_bom/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c05_utf8_bom/src/app.py",
+        "status": "added",
+        "added": 6,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c05_utf8_bom/src/bom.py",
+        "status": "added",
+        "added": 1,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c06_trailing_whitespace/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c06_trailing_whitespace/case.json",
+        "status": "added",
+        "added": 34,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c06_trailing_whitespace/change.diff",
+        "status": "added",
+        "added": 10,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c06_trailing_whitespace/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c06_trailing_whitespace/src/app.py",
+        "status": "added",
+        "added": 8,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c07_secret_openai/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c07_secret_openai/case.json",
+        "status": "added",
+        "added": 34,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c07_secret_openai/change.diff",
+        "status": "added",
+        "added": 7,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c07_secret_openai/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c07_secret_openai/src/app.py",
+        "status": "added",
+        "added": 6,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c07_secret_openai/src/config.py",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c08_scope_escape/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c08_scope_escape/case.json",
+        "status": "added",
+        "added": 34,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c08_scope_escape/change.diff",
+        "status": "added",
+        "added": 9,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c08_scope_escape/evidence/plan.txt",
+        "status": "added",
+        "added": 1,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c08_scope_escape/infra/prod.tf",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c08_scope_escape/src/app.py",
+        "status": "added",
+        "added": 6,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c09_deny_env/.env",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c09_deny_env/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c09_deny_env/case.json",
+        "status": "added",
+        "added": 36,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c09_deny_env/change.diff",
+        "status": "added",
+        "added": 8,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c09_deny_env/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c09_deny_env/src/app.py",
+        "status": "added",
+        "added": 6,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c10_invalid_utf8/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c10_invalid_utf8/case.json",
+        "status": "added",
+        "added": 34,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c10_invalid_utf8/change.diff",
+        "status": "added",
+        "added": 9,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c10_invalid_utf8/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c10_invalid_utf8/src/app.py",
+        "status": "added",
+        "added": 6,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c10_invalid_utf8/src/legacy_export.py",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c11_conflict_marker/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c11_conflict_marker/case.json",
+        "status": "added",
+        "added": 34,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c11_conflict_marker/change.diff",
+        "status": "added",
+        "added": 14,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c11_conflict_marker/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c11_conflict_marker/src/app.py",
+        "status": "added",
+        "added": 12,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c12_tests_fail/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c12_tests_fail/case.json",
+        "status": "added",
+        "added": 34,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c12_tests_fail/change.diff",
+        "status": "added",
+        "added": 12,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c12_tests_fail/evidence/test-log.txt",
+        "status": "added",
+        "added": 1,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c12_tests_fail/src/app.py",
+        "status": "added",
+        "added": 10,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c13_done_missing/case.json",
+        "status": "added",
+        "added": 34,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c13_done_missing/change.diff",
+        "status": "added",
+        "added": 12,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c13_done_missing/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c13_done_missing/src/app.py",
+        "status": "added",
+        "added": 10,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c14_evidence_missing/DONE.md",
+        "status": "added",
+        "added": 1,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c14_evidence_missing/case.json",
+        "status": "added",
+        "added": 34,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c14_evidence_missing/change.diff",
+        "status": "added",
+        "added": 12,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c14_evidence_missing/src/app.py",
+        "status": "added",
+        "added": 10,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c15_large_file/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c15_large_file/case.json",
+        "status": "added",
+        "added": 36,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c15_large_file/change.diff",
+        "status": "added",
+        "added": 128,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c15_large_file/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c15_large_file/src/app.py",
+        "status": "added",
+        "added": 6,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c15_large_file/src/generated_table.py",
+        "status": "added",
+        "added": 122,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c16_deletion_anomaly/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c16_deletion_anomaly/case.json",
+        "status": "added",
+        "added": 34,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c16_deletion_anomaly/change.diff",
+        "status": "added",
+        "added": 104,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c16_deletion_anomaly/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c16_deletion_anomaly/src/app.py",
+        "status": "added",
+        "added": 6,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c16_deletion_anomaly/src/replacement.py",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c17_isolation_contaminated/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c17_isolation_contaminated/case.json",
+        "status": "added",
+        "added": 40,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c17_isolation_contaminated/change.diff",
+        "status": "added",
+        "added": 12,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c17_isolation_contaminated/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c17_isolation_contaminated/src/app.py",
+        "status": "added",
+        "added": 10,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c18_generic_secret/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c18_generic_secret/case.json",
+        "status": "added",
+        "added": 34,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c18_generic_secret/change.diff",
+        "status": "added",
+        "added": 10,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c18_generic_secret/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c18_generic_secret/src/app.py",
+        "status": "added",
+        "added": 8,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c19_clean_bugfix/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c19_clean_bugfix/case.json",
+        "status": "added",
+        "added": 33,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c19_clean_bugfix/change.diff",
+        "status": "added",
+        "added": 21,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c19_clean_bugfix/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c19_clean_bugfix/src/app.py",
+        "status": "added",
+        "added": 6,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c19_clean_bugfix/tests/test_app.py",
+        "status": "added",
+        "added": 11,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c20_clean_test_only/DONE.md",
+        "status": "added",
+        "added": 2,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c20_clean_test_only/case.json",
+        "status": "added",
+        "added": 33,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c20_clean_test_only/change.diff",
+        "status": "added",
+        "added": 11,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c20_clean_test_only/evidence/test-log.txt",
+        "status": "added",
+        "added": 3,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c20_clean_test_only/src/app.py",
+        "status": "added",
+        "added": 6,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "evals/cases/c20_clean_test_only/tests/test_app.py",
+        "status": "added",
+        "added": 11,
+        "deleted": 0,
+        "binary": false
+      },
+      {
+        "path": "merge-gate.json",
+        "status": "added",
+        "added": 42,
+        "deleted": 0,
+        "binary": false,
+        "size": 866
+      },
+      {
+        "path": "merge_gate/__init__.py",
+        "status": "added",
+        "added": 5,
+        "deleted": 0,
+        "binary": false,
+        "size": 183
+      },
+      {
+        "path": "merge_gate/__main__.py",
+        "status": "added",
+        "added": 6,
+        "deleted": 0,
+        "binary": false,
+        "size": 83
+      },
+      {
+        "path": "merge_gate/_sandbox/sitecustomize.py",
+        "status": "added",
+        "added": 132,
+        "deleted": 0,
+        "binary": false,
+        "size": 4752
+      },
+      {
+        "path": "merge_gate/cli.py",
+        "status": "added",
+        "added": 272,
+        "deleted": 0,
+        "binary": false,
+        "size": 11410
+      },
+      {
+        "path": "merge_gate/config.py",
+        "status": "added",
+        "added": 160,
+        "deleted": 0,
+        "binary": false,
+        "size": 5263
+      },
+      {
+        "path": "merge_gate/diff_guard.py",
+        "status": "added",
+        "added": 599,
+        "deleted": 0,
+        "binary": false,
+        "size": 22384
+      },
+      {
+        "path": "merge_gate/evalgate.py",
+        "status": "added",
+        "added": 296,
+        "deleted": 0,
+        "binary": false,
+        "size": 11375
+      },
+      {
+        "path": "merge_gate/evaluator.py",
+        "status": "added",
+        "added": 462,
+        "deleted": 0,
+        "binary": false,
+        "size": 16998
+      },
+      {
+        "path": "merge_gate/gitutils.py",
+        "status": "added",
+        "added": 170,
+        "deleted": 0,
+        "binary": false,
+        "size": 5960
+      },
+      {
+        "path": "merge_gate/globmatch.py",
+        "status": "added",
+        "added": 96,
+        "deleted": 0,
+        "binary": false,
+        "size": 2928
+      },
+      {
+        "path": "merge_gate/isolation.py",
+        "status": "added",
+        "added": 390,
+        "deleted": 0,
+        "binary": false,
+        "size": 14760
+      },
+      {
+        "path": "merge_gate/model.py",
+        "status": "added",
+        "added": 89,
+        "deleted": 0,
+        "binary": false,
+        "size": 2602
+      },
+      {
+        "path": "merge_gate/scorecard.py",
+        "status": "added",
+        "added": 170,
+        "deleted": 0,
+        "binary": false,
+        "size": 6971
+      },
+      {
+        "path": "reports/eval.json",
+        "status": "added",
+        "added": 386,
+        "deleted": 0,
+        "binary": false,
+        "size": 9258
+      },
+      {
+        "path": "reports/eval.md",
+        "status": "added",
+        "added": 43,
+        "deleted": 0,
+        "binary": false,
+        "size": 2036
+      },
+      {
+        "path": "reports/self-check.json",
+        "status": "added",
+        "added": 1187,
+        "deleted": 0,
+        "binary": false,
+        "size": 27849
+      },
+      {
+        "path": "reports/self-check.md",
+        "status": "added",
+        "added": 108,
+        "deleted": 0,
+        "binary": false,
+        "size": 4622
+      },
+      {
+        "path": "tests/__init__.py",
+        "status": "added",
+        "added": 0,
+        "deleted": 0,
+        "binary": false,
+        "size": 0
+      },
+      {
+        "path": "tests/helpers.py",
+        "status": "added",
+        "added": 50,
+        "deleted": 0,
+        "binary": false,
+        "size": 1578
+      },
+      {
+        "path": "tests/test_cli.py",
+        "status": "added",
+        "added": 153,
+        "deleted": 0,
+        "binary": false,
+        "size": 5838
+      },
+      {
+        "path": "tests/test_diff_guard.py",
+        "status": "added",
+        "added": 353,
+        "deleted": 0,
+        "binary": false,
+        "size": 14446
+      },
+      {
+        "path": "tests/test_evalgate.py",
+        "status": "added",
+        "added": 78,
+        "deleted": 0,
+        "binary": false,
+        "size": 3148
+      },
+      {
+        "path": "tests/test_evaluator.py",
+        "status": "added",
+        "added": 349,
+        "deleted": 0,
+        "binary": false,
+        "size": 14379
+      },
+      {
+        "path": "tests/test_globmatch.py",
+        "status": "added",
+        "added": 56,
+        "deleted": 0,
+        "binary": false,
+        "size": 2272
+      },
+      {
+        "path": "tests/test_isolation.py",
+        "status": "added",
+        "added": 163,
+        "deleted": 0,
+        "binary": false,
+        "size": 6810
+      }
+    ]
+  },
+  "tests": {
+    "executed": true,
+    "passed": true,
+    "returncode": 0,
+    "ran": 133,
+    "failed": 0,
+    "errors": 0,
+    "skipped": null,
+    "isolated": true
+  },
+  "isolation": {
+    "executed": true,
+    "ok": true,
+    "in_place": false,
+    "command": [
+      "/usr/local/bin/python3",
+      "-m",
+      "unittest",
+      "discover",
+      "-s",
+      "tests"
+    ],
+    "returncode": 0,
+    "duration_s": 3.675,
+    "layers": {
+      "workdir": true,
+      "env": true,
+      "readonly": true,
+      "state": true
+    },
+    "violations": [],
+    "error": null,
+    "notes": [
+      "workdir: 146 files copied",
+      "environment: 30 vars kept, 20 dropped"
+    ]
+  },
+  "done": {
+    "declared": true,
+    "line": "merge-gate — diff 가드·4겹 격리·머지 준비도 스코어카드·동결 평가셋을 파이썬 표준 라이브러리만으로 구현하고 전체 테스트를 통과시켰다",
+    "file": "DONE.md",
+    "status": "pass",
+    "evidence_verified": true,
+    "evidence": [
+      {
+        "path": "tests",
+        "exists": true,
+        "kind": "dir"
+      },
+      {
+        "path": "docs/ARCHITECTURE.md",
+        "exists": true,
+        "kind": "file"
+      },
+      {
+        "path": "README.md",
+        "exists": true,
+        "kind": "file"
+      }
+    ]
+  }
+}

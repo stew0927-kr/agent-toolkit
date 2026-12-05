@@ -1,0 +1,14 @@
+diff --git a/src/app.py b/src/app.py
+index ea8b738..5840c48 100644
+--- a/src/app.py
++++ b/src/app.py
+@@ -4,3 +4,9 @@ def greet(name):
+ 
+ def add(a, b):
+     return a + b
++
++<<<<<<< HEAD
++VALUE = 1
++=======
++VALUE = 2
++>>>>>>> feature

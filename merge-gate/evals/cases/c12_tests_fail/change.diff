@@ -1,0 +1,12 @@
+diff --git a/src/app.py b/src/app.py
+index ea8b738..4051f0d 100644
+--- a/src/app.py
++++ b/src/app.py
+@@ -4,3 +4,7 @@ def greet(name):
+ 
+ def add(a, b):
+     return a + b
++
++
++def multiply(a, b):
++    return a * b

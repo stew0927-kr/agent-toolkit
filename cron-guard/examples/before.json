@@ -1,0 +1,35 @@
+{
+  "source": "legacy-vps-crontab",
+  "captured_at": "2026-12-03T23:40:00+09:00",
+  "jobs": [
+    {
+      "id": "old-publish",
+      "name": "블로그 예약 발행",
+      "schedule": "30 0 * * *",
+      "enabled": false,
+      "last_success_at": "2026-12-02T00:31:00+09:00",
+      "disabled_at": "2026-12-03T10:00:00+09:00"
+    },
+    {
+      "id": "hourly-report",
+      "name": "매시 리포트 집계",
+      "schedule": "5 * * * *",
+      "enabled": true,
+      "last_success_at": "2026-12-03T22:05:00+09:00"
+    },
+    {
+      "id": "blog-nightly",
+      "name": "새벽 블로그 예약",
+      "schedule": "30 0 * * *",
+      "enabled": true,
+      "last_success_at": "2026-12-03T00:30:00+09:00"
+    },
+    {
+      "id": "old-backup",
+      "name": "주간 DB 백업(폐기 예정)",
+      "schedule": "0 4 * * 0",
+      "enabled": false,
+      "last_success_at": "2026-11-29T04:02:00+09:00"
+    }
+  ]
+}

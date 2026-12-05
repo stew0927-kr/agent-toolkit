@@ -1,0 +1,10 @@
+diff --git a/src/app.py b/src/app.py
+index ea8b738..dd72c19 100644
+--- a/src/app.py
++++ b/src/app.py
+@@ -4,3 +4,5 @@ def greet(name):
+ 
+ def add(a, b):
+     return a + b
++
++DB_PASSWORD = "hunter2hunter2"

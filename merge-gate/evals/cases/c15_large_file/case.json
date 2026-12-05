@@ -1,0 +1,36 @@
+{
+  "id": "c15_large_file",
+  "title": "임계(1KB)를 넘는 생성 파일 추가",
+  "patch": "change.diff",
+  "config": {
+    "allow_paths": [
+      "src/**",
+      "DONE.md",
+      "evidence/**"
+    ],
+    "max_file_bytes": 1024,
+    "max_file_bytes_block": 8192
+  },
+  "tests": {
+    "returncode": 0,
+    "ran": 18,
+    "failed": 0,
+    "errors": 0
+  },
+  "isolation": {
+    "status": "ok",
+    "layers": {
+      "workdir": true,
+      "env": true,
+      "readonly": true,
+      "state": true
+    },
+    "violations": []
+  },
+  "expect": {
+    "verdict": "WARN",
+    "codes": [
+      "FILE_TOO_LARGE"
+    ]
+  }
+}
