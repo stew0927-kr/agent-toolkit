@@ -1,0 +1,6 @@
+#!/bin/sh
+# POSIX launcher for py-codegraph.
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}"
+export PYTHONPATH
+exec python3 -m py_codegraph "$@"

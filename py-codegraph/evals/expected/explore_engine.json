@@ -1,0 +1,247 @@
+{
+  "hits": [
+    {
+      "_more": {
+        "callees": 0,
+        "callers": 0,
+        "references": 0,
+        "types": 0
+      },
+      "callees": [],
+      "callers": [
+        {
+          "confidence": "exact",
+          "file": "app/api.py",
+          "line": 5,
+          "sym": "boot"
+        },
+        {
+          "confidence": "exact",
+          "file": "app/sub/inner.py",
+          "line": 7,
+          "sym": "wrap"
+        },
+        {
+          "confidence": "exact",
+          "file": "tests/test_core.py",
+          "line": 7,
+          "sym": "test_engine_round_trip"
+        }
+      ],
+      "confidence": "exact",
+      "dotted": "app.core.Engine",
+      "end_line": 15,
+      "file": "app/core.py",
+      "file_context": {
+        "classes": 1,
+        "functions": 4,
+        "imported_by": 3,
+        "imports": [
+          "__future__",
+          ".util"
+        ],
+        "is_test": false
+      },
+      "key": "app/core.py::Engine",
+      "kind": "class",
+      "line": 7,
+      "module": "app.core",
+      "name": "Engine",
+      "qualname": "Engine",
+      "references": [],
+      "signature": null,
+      "types": [
+        {
+          "confidence": "exact",
+          "file": "annotations.py",
+          "line": 8,
+          "sym": "boot"
+        },
+        {
+          "confidence": "exact",
+          "file": "annotations.py",
+          "line": 8,
+          "sym": "boot"
+        },
+        {
+          "confidence": "exact",
+          "file": "annotations.py",
+          "line": 8,
+          "sym": "boot"
+        }
+      ]
+    },
+    {
+      "_more": {
+        "callees": 0,
+        "callers": 0,
+        "references": 0,
+        "types": 0
+      },
+      "callees": [
+        {
+          "confidence": "exact",
+          "dotted": "app.core.Engine",
+          "name": "Engine"
+        },
+        {
+          "confidence": "exact",
+          "dotted": "app.util.parse",
+          "name": "parse"
+        }
+      ],
+      "callers": [],
+      "confidence": "exact",
+      "dotted": "tests.test_core.test_engine_round_trip",
+      "end_line": 10,
+      "file": "tests/test_core.py",
+      "file_context": {
+        "classes": 0,
+        "functions": 1,
+        "imported_by": 0,
+        "imports": [
+          "app",
+          "app.util"
+        ],
+        "is_test": true
+      },
+      "key": "tests/test_core.py::test_engine_round_trip",
+      "kind": "function",
+      "line": 7,
+      "module": "tests.test_core",
+      "name": "test_engine_round_trip",
+      "qualname": "test_engine_round_trip",
+      "references": [],
+      "signature": "def test_engine_round_trip()",
+      "types": []
+    },
+    {
+      "_more": {
+        "callees": 0,
+        "callers": 0,
+        "references": 0,
+        "types": 0
+      },
+      "callees": [],
+      "callers": [],
+      "confidence": "exact",
+      "dotted": "app.core.Engine.__init__",
+      "end_line": 9,
+      "file": "app/core.py",
+      "file_context": {
+        "classes": 1,
+        "functions": 4,
+        "imported_by": 3,
+        "imports": [
+          "__future__",
+          ".util"
+        ],
+        "is_test": false
+      },
+      "key": "app/core.py::Engine.__init__",
+      "kind": "method",
+      "line": 8,
+      "module": "app.core",
+      "name": "__init__",
+      "qualname": "Engine.__init__",
+      "references": [],
+      "signature": "def __init__(self, name: str) -> None",
+      "types": []
+    },
+    {
+      "_more": {
+        "callees": 0,
+        "callers": 0,
+        "references": 0,
+        "types": 0
+      },
+      "callees": [
+        {
+          "confidence": "exact",
+          "dotted": "app.core.Engine._spin",
+          "name": "_spin"
+        }
+      ],
+      "callers": [],
+      "confidence": "exact",
+      "dotted": "app.core.Engine.start",
+      "end_line": 12,
+      "file": "app/core.py",
+      "file_context": {
+        "classes": 1,
+        "functions": 4,
+        "imported_by": 3,
+        "imports": [
+          "__future__",
+          ".util"
+        ],
+        "is_test": false
+      },
+      "key": "app/core.py::Engine.start",
+      "kind": "method",
+      "line": 11,
+      "module": "app.core",
+      "name": "start",
+      "qualname": "Engine.start",
+      "references": [],
+      "signature": "def start(self) -> str",
+      "types": []
+    },
+    {
+      "_more": {
+        "callees": 0,
+        "callers": 0,
+        "references": 0,
+        "types": 0
+      },
+      "callees": [
+        {
+          "confidence": "exact",
+          "dotted": "app.util.parse",
+          "name": "parse"
+        }
+      ],
+      "callers": [
+        {
+          "confidence": "exact",
+          "file": "app/core.py",
+          "line": 11,
+          "sym": "start"
+        }
+      ],
+      "confidence": "exact",
+      "dotted": "app.core.Engine._spin",
+      "end_line": 15,
+      "file": "app/core.py",
+      "file_context": {
+        "classes": 1,
+        "functions": 4,
+        "imported_by": 3,
+        "imports": [
+          "__future__",
+          ".util"
+        ],
+        "is_test": false
+      },
+      "key": "app/core.py::Engine._spin",
+      "kind": "method",
+      "line": 14,
+      "module": "app.core",
+      "name": "_spin",
+      "qualname": "Engine._spin",
+      "references": [],
+      "signature": "def _spin(self) -> str",
+      "types": []
+    }
+  ],
+  "imports": [],
+  "index": {
+    "schema_version": 1,
+    "stale": false
+  },
+  "ok": true,
+  "query": "Engine",
+  "shown": 5,
+  "total": 5,
+  "truncated": false
+}

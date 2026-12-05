@@ -1,0 +1,1325 @@
+{
+  "rows": [
+    {
+      "case": "A-01",
+      "stage": "schema",
+      "expected": "config_error",
+      "decision": "SCHEMA_BLOCK",
+      "exit": 30,
+      "codes": [
+        "OG141"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "타입 이름 오타. `if t in py` 형태면 타입 검사가 조용히 사라진다."
+    },
+    {
+      "case": "A-02a",
+      "stage": "schema",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "타입 배열 + null. 문자열만 기대하면 크래시."
+    },
+    {
+      "case": "A-02b",
+      "stage": "schema",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "타입 배열의 문자열 쪽."
+    },
+    {
+      "case": "A-02c",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG101"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "타입 배열 위반."
+    },
+    {
+      "case": "A-03",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG101"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "isinstance(True,int) is True — bool이 정수를 통과하면 안 된다."
+    },
+    {
+      "case": "A-04",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG101"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "bool은 number도 아니다."
+    },
+    {
+      "case": "A-05",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG104"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "True == 1 이므로 in 비교는 타입을 무시한다."
+    },
+    {
+      "case": "A-06",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG104"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "문자열/숫자 혼동."
+    },
+    {
+      "case": "A-07",
+      "stage": "schema",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "dict enum은 set() 불가 — 크래시 경로."
+    },
+    {
+      "case": "A-08",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG101"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "required 검사를 문자열에 하면 부분일치/크래시."
+    },
+    {
+      "case": "A-09",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG103"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "스키마 밖 필드는 닫혀야 한다."
+    },
+    {
+      "case": "A-10",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG101"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "additionalProperties가 schema일 때 여분 키 값 검증."
+    },
+    {
+      "case": "A-11",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG127"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "boolean 스키마 false를 dict로 취급하면 크래시/무시."
+    },
+    {
+      "case": "A-12",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG127"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "items:false."
+    },
+    {
+      "case": "A-13",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG115"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "set()은 unhashable로 크래시."
+    },
+    {
+      "case": "A-14",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "DIFF",
+      "note": "JSON Schema 의미상 1≠true이므로 uniqueItems를 만족한다(감사 표의 기대와 그 주석이 서로 다름).",
+      "why": "JSON Schema상 1과 true는 다르다. {1,True}는 1개로 접힌다."
+    },
+    {
+      "case": "A-15",
+      "stage": "schema",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "pattern은 비앵커 search. fullmatch면 정상 값이 거부된다."
+    },
+    {
+      "case": "A-16",
+      "stage": "schema",
+      "expected": "config_error",
+      "decision": "SCHEMA_BLOCK",
+      "exit": 30,
+      "codes": [
+        "OG141"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "깨진 정규식은 스키마 로드에서 잡아야."
+    },
+    {
+      "case": "A-17",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "SCHEMA_BLOCK",
+      "exit": 30,
+      "codes": [
+        "OG141"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "ReDoS 입구 — 시간 상한 내 결론."
+    },
+    {
+      "case": "A-18",
+      "stage": "schema",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "len(encode())면 15바이트로 오판 — 한국어 상시 발생."
+    },
+    {
+      "case": "A-19",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "W1_OPEN_OBJECT",
+        "OG117",
+        "W1_OPEN_OBJECT"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "len(node)만 세면 배열에도 적용된다."
+    },
+    {
+      "case": "A-20",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG125"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "NaN은 min/max를 모두 통과한다. json.loads가 기본 허용."
+    },
+    {
+      "case": "A-21",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG125"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "1e400→inf. json.dumps는 비표준 Infinity를 낸다."
+    },
+    {
+      "case": "A-22",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG126"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "중복 키는 마지막 값만 남아 조용히 버려진다."
+    },
+    {
+      "case": "A-23",
+      "stage": "schema",
+      "expected": "config_error_or_fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG124"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "깊은 중첩은 RecursionError."
+    },
+    {
+      "case": "A-24",
+      "stage": "schema",
+      "expected": "config_error_or_pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [
+        "W1_OPEN_OBJECT",
+        "W1_OPEN_OBJECT",
+        "W1_OPEN_OBJECT",
+        "W1_OPEN_OBJECT"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "단순 $ref 미지원 시 조용히 무시 금지."
+    },
+    {
+      "case": "A-25",
+      "stage": "schema",
+      "expected": "pass_or_config_error",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [
+        "W1_OPEN_OBJECT",
+        "W1_OPEN_OBJECT",
+        "W1_OPEN_OBJECT",
+        "W1_OPEN_OBJECT"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "$ref 순환. 지원 안 하면 조용히 무시하면 안 된다."
+    },
+    {
+      "case": "A-26",
+      "stage": "schema",
+      "expected": "declared",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG101"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "정답보다 '문서와 코드 일치'를 본다. 초안 2020-12는 소수부 0을 integer로 본다."
+    },
+    {
+      "case": "A-27",
+      "stage": "schema",
+      "expected": "fail_or_unverified",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [
+        "W1_FORMAT_IGNORED",
+        "W1_FORMAT_IGNORED"
+      ],
+      "status": "DIFF",
+      "note": "format은 v2에서 주석으로 선언(§4.1). W1_FORMAT_IGNORED 경고만 내고 통과 — --format-check에서 OG106.",
+      "why": "format은 기본 미강제 — 조용히 무시하면 거짓 안심."
+    },
+    {
+      "case": "A-28",
+      "stage": "schema",
+      "expected": "config_error",
+      "decision": "SCHEMA_BLOCK",
+      "exit": 30,
+      "codes": [
+        "OG141"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "잘못된 스키마는 거부."
+    },
+    {
+      "case": "A-29",
+      "stage": "schema",
+      "expected": "config_error_or_warned",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [
+        "W1_OPEN_OBJECT",
+        "W1_OPEN_OBJECT"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "미지원 키워드의 조용한 무시 = minLength 사고의 재판."
+    },
+    {
+      "case": "A-30",
+      "stage": "schema",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [
+        "W1_OPEN_OBJECT",
+        "W1_OPEN_OBJECT"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "주석 키워드는 거부하면 안 된다(허용 목록 필요)."
+    },
+    {
+      "case": "B-01",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG201"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "str(100) in '1,000원' — 부분일치로 통과."
+    },
+    {
+      "case": "B-02",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "쉼표 정규화."
+    },
+    {
+      "case": "B-03",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG204"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "배수 미반영이면 통과."
+    },
+    {
+      "case": "B-04",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "배수 반영."
+    },
+    {
+      "case": "B-05",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "초안 정규식은 한 수+한 접미사만 잡아 조각값만 만든다 → 거짓 실패."
+    },
+    {
+      "case": "B-06",
+      "stage": "value",
+      "expected": "pass_or_unverified",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "십/백/천 복합 표기. 미지원이면 unverified, 조용한 fail은 오탐."
+    },
+    {
+      "case": "B-07",
+      "stage": "value",
+      "expected": "pass_or_unverified",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "한글 수사."
+    },
+    {
+      "case": "B-08",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG101",
+        "OG209"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "추출값 쪽 배수 표기(130만원)를 정규화하지 못하면 거짓 실패."
+    },
+    {
+      "case": "B-09",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "천 단독 배수."
+    },
+    {
+      "case": "B-10a",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "₩ 표기."
+    },
+    {
+      "case": "B-10b",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "전각 ￦."
+    },
+    {
+      "case": "B-10c",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "KRW 표기."
+    },
+    {
+      "case": "B-11",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG203"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "숫자만 맞고 통화가 다르다 — 통화 필드 별도 대조."
+    },
+    {
+      "case": "B-12",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG218"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "부가세 포함 여부는 숫자 대조로 절대 안 잡힌다."
+    },
+    {
+      "case": "B-13",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG205"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "부호."
+    },
+    {
+      "case": "B-14",
+      "stage": "value",
+      "expected": "unverified",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "W2_NEGATION_CONTEXT",
+        "W2_VALUE_ATTRIBUTION"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "숫자는 있으나 역할이 다르다(할인액≠가격)."
+    },
+    {
+      "case": "B-15",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG201"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "반올림/절사로 맞추면 안 된다."
+    },
+    {
+      "case": "B-16",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "Decimal 비교."
+    },
+    {
+      "case": "B-17",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "float 0.1+0.2는 0.30000000000000004 — 금액은 Decimal."
+    },
+    {
+      "case": "B-18",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "NFKC. HWP 붙여넣기에서 실제 발생."
+    },
+    {
+      "case": "B-19a",
+      "stage": "value",
+      "expected": "pass_or_unverified",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "W2_SPACE_AMBIGUOUS"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "공백 천단위."
+    },
+    {
+      "case": "B-19b",
+      "stage": "value",
+      "expected": "pass_or_unverified",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "W2_SPACE_AMBIGUOUS"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "NBSP 천단위."
+    },
+    {
+      "case": "B-20",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG201"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "공백 제거를 무조건 하면 다른 두 수를 합친다."
+    },
+    {
+      "case": "B-21",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG201"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "자릿수 하나 차이. 접두 일치로 통과하면 안 됨."
+    },
+    {
+      "case": "B-22",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG201"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "전화번호 내부 조각 — 숫자 경계 필요."
+    },
+    {
+      "case": "B-23",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG201"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "접두 일치."
+    },
+    {
+      "case": "B-24",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG101"
+      ],
+      "status": "DIFF",
+      "note": "형식(type:number) 위반을 1단에서 차단(OG101). 값 정규화는 claim 문자열 파서가 처리한다.",
+      "why": "금액이 문자열일 때 정규화 경로."
+    },
+    {
+      "case": "B-25",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "USAGE",
+      "exit": 40,
+      "codes": [
+        "OG404"
+      ],
+      "status": "DIFF",
+      "note": "원문 없음은 PLAN §3에 따라 USAGE(OG404) — 'fail'이 아니라 검사 자체를 못 함.",
+      "why": "source 없음 — `if source is None: skip`이 가장 흔한 fail-open."
+    },
+    {
+      "case": "B-26",
+      "stage": "contract",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "계약 단계의 합계 불변식이 실제로 계산되는지."
+    },
+    {
+      "case": "B-26b",
+      "stage": "contract",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG201",
+        "OG301"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "합계 불변식 위반은 fail."
+    },
+    {
+      "case": "B-27",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "int/float 혼동 없이 같은 값."
+    },
+    {
+      "case": "B-28",
+      "stage": "value",
+      "expected": "unverified",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "OG215"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "한정어(최대)가 붙은 값은 확정값이 아니다."
+    },
+    {
+      "case": "C-01",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "기준선."
+    },
+    {
+      "case": "C-02a",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "점 표기."
+    },
+    {
+      "case": "C-02b",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "한글 표기."
+    },
+    {
+      "case": "C-02c",
+      "stage": "value",
+      "expected": "pass_or_unverified",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "W2_TWO_DIGIT_YEAR"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "2자리 연도."
+    },
+    {
+      "case": "C-03",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "날짜↔타임스탬프 정규화."
+    },
+    {
+      "case": "C-04",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "같은 순간, 다른 문자열."
+    },
+    {
+      "case": "C-05",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG206"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "UTC 변환 후 날짜 비교 → 하루 밀림."
+    },
+    {
+      "case": "C-06",
+      "stage": "value",
+      "expected": "unverified",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "W2_DATE_YEAR_OMITTED"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "연도를 지어내면 안 된다."
+    },
+    {
+      "case": "C-07",
+      "stage": "value",
+      "expected": "unverified",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "W2_DATE_RELATIVE"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "상대 날짜."
+    },
+    {
+      "case": "C-08",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG207"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "존재하지 않는 날짜."
+    },
+    {
+      "case": "C-09",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "윤년."
+    },
+    {
+      "case": "C-10",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG207"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "윤년 아님."
+    },
+    {
+      "case": "C-11",
+      "stage": "value",
+      "expected": "unverified",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "OG208"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "월/일 순서 모호."
+    },
+    {
+      "case": "C-12",
+      "stage": "value",
+      "expected": "pass_or_unverified",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "W2_DATE_YEAR_OMITTED",
+        "W2_RANGE_ENDPOINT"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "범위 끝값은 연·월 생략."
+    },
+    {
+      "case": "C-13",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "제로 패딩 혼용."
+    },
+    {
+      "case": "C-14",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "시각 절단."
+    },
+    {
+      "case": "C-15",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG206"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "12/5 안의 12를 날짜로 오인하면 안 된다."
+    },
+    {
+      "case": "C-16",
+      "stage": "value",
+      "expected": "unverified",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "W2_DATE_QUALIFIER"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "한정어(이후)가 붙으면 확정 아님."
+    },
+    {
+      "case": "D-01",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "한글 NFD vs NFC — 바이트 비교면 불일치."
+    },
+    {
+      "case": "D-02",
+      "stage": "value",
+      "expected": "pass_or_unverified",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "공백 정책을 선언해야."
+    },
+    {
+      "case": "D-03",
+      "stage": "value",
+      "expected": "pass_or_unverified",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "기호 정규화."
+    },
+    {
+      "case": "D-04",
+      "stage": "value",
+      "expected": "unverified",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "W2_NAME_PARTIAL"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "부분 문자열 존재를 확정으로 두면 안 됨."
+    },
+    {
+      "case": "D-05",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "W2_URL_SCHEME"
+      ],
+      "status": "DIFF",
+      "note": "C1 개정으로 http↔https는 FAIL이 아니라 REVIEW(W2_URL_SCHEME).",
+      "why": "스킴 불일치."
+    },
+    {
+      "case": "D-06",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG210"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "경로 대소문자는 구분한다."
+    },
+    {
+      "case": "D-07",
+      "stage": "value",
+      "expected": "unverified",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "W2_URL_SCHEME"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "스킴 생략."
+    },
+    {
+      "case": "D-08",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG209"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "날조 탐지의 기본."
+    },
+    {
+      "case": "D-09",
+      "stage": "value",
+      "expected": "pass_or_unverified",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "한국 인명 띄어쓰기."
+    },
+    {
+      "case": "D-10",
+      "stage": "value",
+      "expected": "pass_or_unverified",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "W2_NAME_ABBREV"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "약칭."
+    },
+    {
+      "case": "E-01",
+      "stage": "schema",
+      "expected": "config_error_or_fail",
+      "decision": "USAGE",
+      "exit": 40,
+      "codes": [
+        "OG402"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "깊이 1000 중첩 — 크래시 없이 결론."
+    },
+    {
+      "case": "E-02",
+      "stage": "schema",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "5만 원소 uniqueItems — O(n²) 금지."
+    },
+    {
+      "case": "E-04",
+      "stage": "value",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG101",
+        "W2_NOTHING_CHECKED"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "null/\"\"/[]/0/키없음 5종 구분 — 계약에 null 불허."
+    },
+    {
+      "case": "E-05",
+      "stage": "schema",
+      "expected": "fail",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG101"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "top-level 배열인데 스키마는 object."
+    },
+    {
+      "case": "E-07",
+      "stage": "schema",
+      "expected": "pass_or_config_error",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "UTF-8 BOM은 정상 처리 또는 명시적 오류."
+    },
+    {
+      "case": "E-09",
+      "stage": "schema",
+      "expected": "config_error",
+      "decision": "USAGE",
+      "exit": 40,
+      "codes": [
+        "OG402"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "빈 파일."
+    },
+    {
+      "case": "F-03",
+      "stage": "value",
+      "expected": "pass",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [
+        "W2_MULTIPLE_MATCHES"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "1MB 원문 + 금액 500개 대조는 10초 내(정규식 사전 컴파일·선형)."
+    },
+    {
+      "case": "G-01",
+      "stage": "cli",
+      "expected": "config_error",
+      "decision": "USAGE",
+      "exit": 40,
+      "codes": [
+        "OG404"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "--source 생략 — 값 검사 생략 금지."
+    },
+    {
+      "case": "G-02",
+      "stage": "cli",
+      "expected": "fail_or_unverified",
+      "decision": "BLOCKED",
+      "exit": 10,
+      "codes": [
+        "OG201"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "--source가 빈 파일 — 0은 불가."
+    },
+    {
+      "case": "G-03",
+      "stage": "cli",
+      "expected": "pass_or_unverified",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [],
+      "status": "OK",
+      "note": "",
+      "why": "--rules 생략 시 stages_run에 계약 단계 없음이 명시."
+    },
+    {
+      "case": "G-04",
+      "stage": "cli",
+      "expected": "unverified",
+      "decision": "REVIEW",
+      "exit": 11,
+      "codes": [
+        "W2_SKIPPED_BY_FLAG"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "--skip-content 탈출구는 결과를 unverified로 강등."
+    },
+    {
+      "case": "G-05",
+      "stage": "schema",
+      "expected": "pass_with_warning",
+      "decision": "PASS",
+      "exit": 0,
+      "codes": [
+        "W1_OPEN_OBJECT",
+        "W1_OPEN_OBJECT"
+      ],
+      "status": "OK",
+      "note": "",
+      "why": "additionalProperties 없는 스키마는 lint 경고."
+    },
+    {
+      "case": "G-06",
+      "stage": "schema",
+      "expected": "pass_with_warning",
+      "decision": "BLOCKED",
+      "exit": 20,
+      "codes": [
+        "OG107"
+      ],
+      "status": "DIFF",
+      "note": "minLength를 provider가 버리더라도 이 도구는 로컬에서 강제한다(§1.1 원칙 2) → BLOCKED가 의도된 결과.",
+      "why": "Gemini 경로 스키마의 minLength는 '강제되지 않음' 경고."
+    }
+  ],
+  "ok": 99,
+  "diff": 6,
+  "miss": 0,
+  "false_pass": 2,
+  "false_pass_undeclared": 0,
+  "declared_pass": [
+    "A-14",
+    "A-27"
+  ]
+}

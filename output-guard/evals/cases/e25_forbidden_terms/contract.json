@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "no_guarantee",
+      "type": "forbidden_terms",
+      "terms": [
+        "100% 보장"
+      ],
+      "paths": [
+        "/memo"
+      ]
+    }
+  ]
+}

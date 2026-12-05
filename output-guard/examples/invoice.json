@@ -1,0 +1,24 @@
+{
+  "vendor": "(주)한양테크",
+  "issued_on": "2026-12-05",
+  "items": [
+    {
+      "name": "서버 구축",
+      "unit_price": 900000,
+      "qty": 1,
+      "amount": 900000
+    },
+    {
+      "name": "유지보수",
+      "unit_price": 100000,
+      "qty": 1,
+      "amount": 100000
+    }
+  ],
+  "total": 1000000,
+  "vat_included": false,
+  "contact": {
+    "url": "https://hanyang.example/contact"
+  },
+  "memo": "설치 일정은 협의 후 확정합니다."
+}

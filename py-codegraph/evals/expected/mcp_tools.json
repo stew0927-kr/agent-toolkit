@@ -1,0 +1,126 @@
+{
+  "tools": [
+    {
+      "description": "Search the Python knowledge graph. Returns definition, 1-hop callers/callees and file context for the best matches.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "budget": {
+            "default": 1500,
+            "maximum": 8000,
+            "minimum": 200,
+            "type": "integer"
+          },
+          "file": {
+            "type": "string"
+          },
+          "format": {
+            "default": "text",
+            "enum": [
+              "text",
+              "json"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "module",
+              "class",
+              "function",
+              "method",
+              "property",
+              "global",
+              "class_var"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "default": 10,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "name": "codegraph_explore"
+    },
+    {
+      "description": "Detect circular imports between modules. Exit-equivalent: returns findings + a boolean 'clean'.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "include_dynamic": {
+            "default": false,
+            "type": "boolean"
+          },
+          "include_type_checking": {
+            "default": false,
+            "type": "boolean"
+          },
+          "max_report": {
+            "default": 20,
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "name": "codegraph_cycles"
+    },
+    {
+      "description": "List files and tests affected by changing a file or symbol, following reverse call/import/inheritance edges.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "depth": {
+            "maximum": 64,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "exact_only": {
+            "default": false,
+            "type": "boolean"
+          },
+          "format": {
+            "default": "text",
+            "enum": [
+              "text",
+              "json"
+            ],
+            "type": "string"
+          },
+          "include_possible": {
+            "default": false,
+            "type": "boolean"
+          },
+          "target": {
+            "type": "string"
+          },
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "tests_only": {
+            "default": false,
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "name": "codegraph_affected"
+    }
+  ]
+}

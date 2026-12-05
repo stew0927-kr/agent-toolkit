@@ -1,0 +1,14 @@
+{
+  "category": "strong",
+  "expect": {
+    "accept": true,
+    "exit": 0,
+    "verdict": "QUALIFIED"
+  },
+  "files": {
+    "src/shop/__init__.py": "from .orders import total\n",
+    "src/shop/orders.py": "def total(values):\n    raise AssertionError('bug')\n",
+    "tests/test_orders.py": "import unittest\nfrom shop import total\n\nclass TestOrders(unittest.TestCase):\n    def test_sum(self):\n        self.assertEqual(total([1, 2]), 3)\n"
+  },
+  "name": "17_source_assertion"
+}

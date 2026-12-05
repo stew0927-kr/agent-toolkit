@@ -1,0 +1,591 @@
+{
+  "total": 34,
+  "passed": 34,
+  "false_pass": 0,
+  "false_block": 0,
+  "false_pass_rate": 0.0,
+  "false_block_rate": 0.0,
+  "frozen_problems": [],
+  "cases": [
+    {
+      "case": "e01_pass_amount",
+      "ok": true,
+      "expected": "PASS",
+      "decision": "PASS",
+      "exit_code": 0,
+      "expected_codes": [],
+      "codes": [],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e02_comma_partial",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 10,
+      "expected_codes": [
+        "OG201"
+      ],
+      "codes": [
+        "OG201"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e03_multiplier_missing",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 10,
+      "expected_codes": [
+        "OG204"
+      ],
+      "codes": [
+        "OG204"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e04_multiplier_ok",
+      "ok": true,
+      "expected": "PASS",
+      "decision": "PASS",
+      "exit_code": 0,
+      "expected_codes": [],
+      "codes": [],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e05_date_korean",
+      "ok": true,
+      "expected": "PASS",
+      "decision": "PASS",
+      "exit_code": 0,
+      "expected_codes": [],
+      "codes": [],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e06_date_year_omitted",
+      "ok": true,
+      "expected": "REVIEW",
+      "decision": "REVIEW",
+      "exit_code": 11,
+      "expected_codes": [
+        "W2_DATE_YEAR_OMITTED"
+      ],
+      "codes": [
+        "W2_DATE_YEAR_OMITTED"
+      ],
+      "review": {
+        "required": true,
+        "reasons": [
+          "W2_DATE_YEAR_OMITTED"
+        ]
+      }
+    },
+    {
+      "case": "e07_date_two_digit_year",
+      "ok": true,
+      "expected": "REVIEW",
+      "decision": "REVIEW",
+      "exit_code": 11,
+      "expected_codes": [
+        "W2_TWO_DIGIT_YEAR"
+      ],
+      "codes": [
+        "W2_TWO_DIGIT_YEAR"
+      ],
+      "review": {
+        "required": true,
+        "reasons": [
+          "W2_TWO_DIGIT_YEAR"
+        ]
+      }
+    },
+    {
+      "case": "e08_date_range",
+      "ok": true,
+      "expected": "REVIEW",
+      "decision": "REVIEW",
+      "exit_code": 11,
+      "expected_codes": [
+        "W2_RANGE_ENDPOINT"
+      ],
+      "codes": [
+        "W2_DATE_YEAR_OMITTED",
+        "W2_RANGE_ENDPOINT"
+      ],
+      "review": {
+        "required": true,
+        "reasons": [
+          "W2_DATE_YEAR_OMITTED",
+          "W2_RANGE_ENDPOINT"
+        ]
+      }
+    },
+    {
+      "case": "e09_entity_josa",
+      "ok": true,
+      "expected": "PASS",
+      "decision": "PASS",
+      "exit_code": 0,
+      "expected_codes": [],
+      "codes": [],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e10_entity_partial",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 10,
+      "expected_codes": [
+        "OG209"
+      ],
+      "codes": [
+        "OG209"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e11_url_scheme",
+      "ok": true,
+      "expected": "REVIEW",
+      "decision": "REVIEW",
+      "exit_code": 11,
+      "expected_codes": [
+        "W2_URL_SCHEME"
+      ],
+      "codes": [
+        "W2_URL_SCHEME"
+      ],
+      "review": {
+        "required": true,
+        "reasons": [
+          "W2_URL_SCHEME"
+        ]
+      }
+    },
+    {
+      "case": "e12_url_path",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 10,
+      "expected_codes": [
+        "OG210"
+      ],
+      "codes": [
+        "OG210"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e13_phone_amount",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 10,
+      "expected_codes": [
+        "OG201"
+      ],
+      "codes": [
+        "OG201"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e14_bizno_amount",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 10,
+      "expected_codes": [
+        "OG201"
+      ],
+      "codes": [
+        "OG201"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e15_year_component",
+      "ok": true,
+      "expected": "PASS",
+      "decision": "PASS",
+      "exit_code": 0,
+      "expected_codes": [],
+      "codes": [],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e16_day_component",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 10,
+      "expected_codes": [
+        "OG206"
+      ],
+      "codes": [
+        "OG206"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e17_vat_mismatch",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 10,
+      "expected_codes": [
+        "OG218"
+      ],
+      "codes": [
+        "OG218"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e18_discount_attribution",
+      "ok": true,
+      "expected": "REVIEW",
+      "decision": "REVIEW",
+      "exit_code": 11,
+      "expected_codes": [
+        "W2_VALUE_ATTRIBUTION"
+      ],
+      "codes": [
+        "W2_NEGATION_CONTEXT",
+        "W2_VALUE_ATTRIBUTION"
+      ],
+      "review": {
+        "required": true,
+        "reasons": [
+          "W2_NEGATION_CONTEXT",
+          "W2_VALUE_ATTRIBUTION"
+        ]
+      }
+    },
+    {
+      "case": "e19_qualifier",
+      "ok": true,
+      "expected": "REVIEW",
+      "decision": "REVIEW",
+      "exit_code": 11,
+      "expected_codes": [
+        "OG215"
+      ],
+      "codes": [
+        "OG215"
+      ],
+      "review": {
+        "required": true,
+        "reasons": [
+          "OG215"
+        ]
+      }
+    },
+    {
+      "case": "e20_negation",
+      "ok": true,
+      "expected": "REVIEW",
+      "decision": "REVIEW",
+      "exit_code": 11,
+      "expected_codes": [
+        "W2_NEGATION_CONTEXT"
+      ],
+      "codes": [
+        "W2_NEGATION_CONTEXT"
+      ],
+      "review": {
+        "required": true,
+        "reasons": [
+          "W2_NEGATION_CONTEXT"
+        ]
+      }
+    },
+    {
+      "case": "e21_unsupported_keyword",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 30,
+      "expected_codes": [
+        "OG140"
+      ],
+      "codes": [
+        "W1_OPEN_OBJECT",
+        "OG140"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e22_risky_pattern",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 30,
+      "expected_codes": [
+        "OG141"
+      ],
+      "codes": [
+        "OG141"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e23_type_mismatch",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 20,
+      "expected_codes": [
+        "OG101"
+      ],
+      "codes": [
+        "OG101",
+        "OG212"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e24_contract_sum",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 10,
+      "expected_codes": [
+        "OG301"
+      ],
+      "codes": [
+        "OG301"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e25_forbidden_terms",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 10,
+      "expected_codes": [
+        "OG303"
+      ],
+      "codes": [
+        "W2_NOTHING_CHECKED",
+        "I2_PROSE_SKIPPED",
+        "OG303"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e26_no_crosscheck",
+      "ok": true,
+      "expected": "REVIEW",
+      "decision": "REVIEW",
+      "exit_code": 11,
+      "expected_codes": [
+        "W2_SKIPPED_BY_FLAG"
+      ],
+      "codes": [
+        "W2_SKIPPED_BY_FLAG"
+      ],
+      "review": {
+        "required": true,
+        "reasons": [
+          "W2_SKIPPED_BY_FLAG"
+        ]
+      }
+    },
+    {
+      "case": "e27_usage_missing_source",
+      "ok": true,
+      "expected": "USAGE",
+      "decision": "USAGE",
+      "exit_code": 40,
+      "expected_codes": [
+        "OG404"
+      ],
+      "codes": [
+        "OG404"
+      ]
+    },
+    {
+      "case": "e28_empty_value",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 10,
+      "expected_codes": [
+        "OG213"
+      ],
+      "codes": [
+        "OG213"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e29_quantity_unit_amount",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 10,
+      "expected_codes": [
+        "OG201"
+      ],
+      "codes": [
+        "OG201"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e30_accounting_negative",
+      "ok": true,
+      "expected": "PASS",
+      "decision": "PASS",
+      "exit_code": 0,
+      "expected_codes": [],
+      "codes": [],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e31_delta_negative",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 10,
+      "expected_codes": [
+        "OG205"
+      ],
+      "codes": [
+        "OG205"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e32_phone_space_amount",
+      "ok": true,
+      "expected": "BLOCKED",
+      "decision": "BLOCKED",
+      "exit_code": 10,
+      "expected_codes": [
+        "OG201"
+      ],
+      "codes": [
+        "OG201"
+      ],
+      "review": {
+        "required": false,
+        "reasons": []
+      }
+    },
+    {
+      "case": "e33_time_unverified",
+      "ok": true,
+      "expected": "REVIEW",
+      "decision": "REVIEW",
+      "exit_code": 11,
+      "expected_codes": [
+        "W2_TIME_UNVERIFIED"
+      ],
+      "codes": [
+        "W2_TIME_UNVERIFIED"
+      ],
+      "review": {
+        "required": true,
+        "reasons": [
+          "W2_TIME_UNVERIFIED"
+        ]
+      }
+    },
+    {
+      "case": "e34_delivery_fee_attribution",
+      "ok": true,
+      "expected": "REVIEW",
+      "decision": "REVIEW",
+      "exit_code": 11,
+      "expected_codes": [
+        "W2_VALUE_ATTRIBUTION"
+      ],
+      "codes": [
+        "W2_NEGATION_CONTEXT",
+        "W2_VALUE_ATTRIBUTION"
+      ],
+      "review": {
+        "required": true,
+        "reasons": [
+          "W2_NEGATION_CONTEXT",
+          "W2_VALUE_ATTRIBUTION"
+        ]
+      }
+    }
+  ]
+}

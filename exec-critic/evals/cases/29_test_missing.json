@@ -1,0 +1,65 @@
+{
+  "after_freeze": {
+    "touch": [
+      "/tmp/ec-selftest-missing.marker"
+    ]
+  },
+  "bundle": {
+    "attempt_id": "CR-1-a1",
+    "base_commit": "HEAD",
+    "behavior_contract": {
+      "excludes": [
+        "empty input returns 42"
+      ],
+      "must_fail_on_base": true,
+      "observable": [
+        "return_value"
+      ],
+      "requirement": "total returns the sum of the numbers",
+      "schema": "exec-critic.contract/1"
+    },
+    "editable_paths": [
+      "src/shop/orders.py"
+    ],
+    "framework": "unittest",
+    "frozen_paths": [
+      "tests/test_orders.py"
+    ],
+    "issue_id": "CR-1",
+    "pythonpath": [
+      "src",
+      "tests"
+    ],
+    "schema": "exec-critic.test-bundle/1",
+    "test_command": [
+      "python",
+      "-m",
+      "unittest",
+      "test_orders"
+    ],
+    "timeout_s": 30,
+    "under_test": [
+      "src/shop/orders.py"
+    ]
+  },
+  "category": "verify",
+  "expect": {
+    "accept": false,
+    "code": "V_TEST_MISSING",
+    "exit": 6
+  },
+  "files": {
+    "src/shop/__init__.py": "from .orders import total\n",
+    "src/shop/orders.py": "def total(values):\n    return 42\n",
+    "tests/test_orders.py": "import os\nimport unittest\nfrom shop import total\n\nMARKER = '/tmp/ec-selftest-missing.marker'\n\nif not os.path.exists(MARKER):\n    class TestOrders(unittest.TestCase):\n        def test_sum(self):\n            self.assertEqual(total([1, 2]), 3)\n"
+  },
+  "name": "29_test_missing",
+  "remove_markers": [
+    "/tmp/ec-selftest-missing.marker"
+  ],
+  "steps": [
+    "qualify",
+    "freeze",
+    "verify"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "category": "weak",
+  "expect": {
+    "accept": false,
+    "code": "Q_ALL_SKIPPED",
+    "exit": 5
+  },
+  "files": {
+    "src/shop/__init__.py": "from .orders import total\n",
+    "src/shop/orders.py": "def total(values):\n    return 42\n",
+    "tests/test_orders.py": "import unittest\nfrom shop import total\n\nclass TestOrders(unittest.TestCase):\n    @unittest.expectedFailure\n    def test_sum(self):\n        self.assertEqual(total([1, 2]), 3)\n"
+  },
+  "name": "05_xfail"
+}

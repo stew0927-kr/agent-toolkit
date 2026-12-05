@@ -1,0 +1,15 @@
+{
+  "type": "object",
+  "properties": {
+    "amount": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "amount"
+  ],
+  "additionalProperties": false
+}

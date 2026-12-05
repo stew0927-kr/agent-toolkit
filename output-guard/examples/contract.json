@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "fail_closed": true,
+  "rules": [
+    {"id": "parts_sum", "type": "sum", "sum_of": "/items[*]/amount", "equals_path": "/total", "tolerance": "0"},
+    {"id": "total_range", "type": "range", "path": "/total", "min": 0, "max": 1000000000},
+    {"id": "no_guarantee", "type": "forbidden_terms", "terms": ["100% 보장", "무조건", "최저가"], "paths": ["/memo"]}
+  ]
+}

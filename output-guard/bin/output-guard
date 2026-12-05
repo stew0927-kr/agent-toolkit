@@ -1,0 +1,7 @@
+#!/bin/sh
+# output-guard POSIX launcher (PLAN §2). No external packages.
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+if command -v python3 >/dev/null 2>&1; then
+  PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m output_guard "$@"
+fi
+PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}" exec python -m output_guard "$@"

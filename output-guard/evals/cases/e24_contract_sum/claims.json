@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "claims": [
+    {
+      "pointer": "/amount",
+      "kind": "amount"
+    },
+    {
+      "pointer": "/total",
+      "kind": "amount"
+    }
+  ]
+}

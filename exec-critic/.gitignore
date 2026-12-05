@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.pyo
+.exec-critic/objects/
+.exec-critic/runs/
+reports/*.tmp
+.pytest_cache/

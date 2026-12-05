@@ -1,0 +1,34 @@
+{
+  "files": 2020,
+  "lines": 30,
+  "source_bytes": 1645782,
+  "init_median_s": 4.56,
+  "init_runs_s": [
+    4.78,
+    4.56,
+    4.56
+  ],
+  "nodes": 22420,
+  "refs": 22400,
+  "edges": 10400,
+  "imports": 5999,
+  "unresolved": 12000,
+  "explore_p95_ms": 6.9,
+  "update_10_s": 1.55,
+  "update_definition_s": 0.78,
+  "edges_after_update": 10400,
+  "db_bytes": 21901312,
+  "db_source_ratio": 13.31,
+  "rss_mb": 116.0,
+  "cycles_3000_s": 0.39,
+  "cycles_3000_found": 0,
+  "self_index": {
+    "init_s": 0.55,
+    "files": 47,
+    "nodes": 924,
+    "db_bytes": 3096576,
+    "source_bytes": 437930,
+    "db_source_ratio": 7.07,
+    "bytes_per_node": 3351
+  }
+}

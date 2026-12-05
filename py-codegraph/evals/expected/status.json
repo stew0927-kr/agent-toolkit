@@ -1,0 +1,64 @@
+{
+  "cycles": {
+    "hard": 1,
+    "package_init": 0
+  },
+  "engine_version": "py-codegraph 0.1.0",
+  "freshness": {
+    "added": 0,
+    "changed": 0,
+    "deleted": 0,
+    "ignored": 0,
+    "scanned": 32
+  },
+  "index": {
+    "edges": 33,
+    "files": 32,
+    "fts_rows": 97,
+    "imports": 65,
+    "nodes": 97,
+    "refs": 85,
+    "unresolved": 53
+  },
+  "integrity": {
+    "dangling_imports": 0,
+    "fk_violations": 0,
+    "fts_mismatch": 0,
+    "orphan_edges": 0,
+    "orphan_nodes": 0,
+    "orphan_refs": 0
+  },
+  "ok": false,
+  "orphans": {
+    "count": 30,
+    "samples": []
+  },
+  "parse": {
+    "failed": 1,
+    "files": [
+      "broken.py"
+    ]
+  },
+  "problems": [
+    {
+      "code": "S_PARSE_FAILED",
+      "detail": "parse.failed=1",
+      "severity": "warning"
+    },
+    {
+      "code": "S_CYCLE_HARD",
+      "detail": "hard=1",
+      "severity": "error"
+    },
+    {
+      "code": "W_ORPHAN_SYMBOLS",
+      "detail": "orphans=30",
+      "severity": "warning"
+    }
+  ],
+  "repaired": false,
+  "schema_version": 1,
+  "strict": false,
+  "unindexed_ratio": 0.0,
+  "warnings": []
+}

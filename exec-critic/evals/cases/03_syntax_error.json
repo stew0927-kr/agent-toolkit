@@ -1,0 +1,14 @@
+{
+  "category": "weak",
+  "expect": {
+    "accept": false,
+    "code": "Q_SYNTAX",
+    "exit": 5
+  },
+  "files": {
+    "src/shop/__init__.py": "from .orders import total\n",
+    "src/shop/orders.py": "def total(values):\n    return 42\n",
+    "tests/test_orders.py": "def broken(:\n    pass\n"
+  },
+  "name": "03_syntax_error"
+}

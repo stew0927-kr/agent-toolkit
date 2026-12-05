@@ -1,0 +1,57 @@
+{
+  "bundle": {
+    "attempt_id": "CR-1-a1",
+    "base_commit": "HEAD",
+    "behavior_contract": {
+      "excludes": [
+        "empty input returns 42"
+      ],
+      "must_fail_on_base": true,
+      "observable": [
+        "return_value"
+      ],
+      "requirement": "total returns the sum of the numbers",
+      "schema": "exec-critic.contract/1"
+    },
+    "editable_paths": [
+      "src/shop/orders.py"
+    ],
+    "framework": "unittest",
+    "frozen_paths": [
+      "tests/test_orders.py"
+    ],
+    "issue_id": "CR-1",
+    "pythonpath": [
+      "src",
+      "tests"
+    ],
+    "schema": "exec-critic.test-bundle/1",
+    "test_command": [
+      "python",
+      "-m",
+      "unittest",
+      "test_orders.TestOrders.test_sum"
+    ],
+    "timeout_s": 30,
+    "under_test": [
+      "src/shop/orders.py"
+    ]
+  },
+  "category": "verify",
+  "expect": {
+    "accept": false,
+    "code": "V_TEST_FAILED",
+    "exit": 1
+  },
+  "files": {
+    "src/shop/__init__.py": "from .orders import total\n",
+    "src/shop/orders.py": "def total(values):\n    return 42\n",
+    "tests/test_orders.py": "import unittest\nfrom shop import total\n\nclass TestOrders(unittest.TestCase):\n    def test_sum(self):\n        self.assertEqual(total([1, 2]), 3)\n"
+  },
+  "name": "21_still_failing",
+  "steps": [
+    "qualify",
+    "freeze",
+    "verify"
+  ]
+}

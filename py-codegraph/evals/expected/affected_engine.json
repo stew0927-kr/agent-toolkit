@@ -1,0 +1,160 @@
+{
+  "ambiguous": false,
+  "depth": 3,
+  "explain": false,
+  "possible": [],
+  "sources": [
+    {
+      "depth": 1,
+      "file": "annotations.py",
+      "is_test": 0,
+      "reason": "annotations.py:8 boot"
+    },
+    {
+      "depth": 1,
+      "file": "app/__init__.py",
+      "is_test": 0,
+      "reason": "import app/core.py"
+    },
+    {
+      "depth": 2,
+      "file": "app/above.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 1,
+      "file": "app/api.py",
+      "is_test": 0,
+      "reason": "app/api.py:6 boot"
+    },
+    {
+      "depth": 2,
+      "file": "app/conditional.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 2,
+      "file": "app/cycle_b.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 2,
+      "file": "app/dyn.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 2,
+      "file": "app/fast.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 2,
+      "file": "app/methods.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 2,
+      "file": "app/mixed_case.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 2,
+      "file": "app/names.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 2,
+      "file": "app/other.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 2,
+      "file": "app/slow.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 2,
+      "file": "app/sub/__init__.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 2,
+      "file": "app/sub/deeper/__init__.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 2,
+      "file": "app/sub/deeper/leaf.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 1,
+      "file": "app/sub/inner.py",
+      "is_test": 0,
+      "reason": "app/sub/inner.py:8 wrap"
+    },
+    {
+      "depth": 2,
+      "file": "app/typing_only.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 2,
+      "file": "app/unicode_한글.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 2,
+      "file": "app/util.py",
+      "is_test": 0,
+      "reason": "import app/__init__.py"
+    },
+    {
+      "depth": 3,
+      "file": "registry.py",
+      "is_test": 0,
+      "reason": "registry.py:5 registry"
+    },
+    {
+      "depth": 3,
+      "file": "shadows.py",
+      "is_test": 0,
+      "reason": "shadows.py:11 bare"
+    }
+  ],
+  "targets": [
+    {
+      "files": [
+        "app/core.py"
+      ],
+      "input": "app/core.py",
+      "kind": "file",
+      "nodes": [],
+      "resolved": "app/core.py"
+    }
+  ],
+  "tests": [
+    {
+      "depth": 1,
+      "file": "tests/test_core.py",
+      "is_test": 1,
+      "reason": "tests/test_core.py:9 test_engine_round_trip"
+    }
+  ],
+  "truncated": false
+}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "claims": [
+    {
+      "pointer": "/memo",
+      "kind": "prose",
+      "skip": true
+    }
+  ]
+}

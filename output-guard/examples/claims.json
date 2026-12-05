@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "claims": [
+    {"pointer": "/vendor", "kind": "entity"},
+    {"pointer": "/issued_on", "kind": "date"},
+    {"pointer": "/items[*]/name", "kind": "entity", "multi": true},
+    {"pointer": "/items[*]/unit_price", "kind": "amount", "currency": "KRW", "multi": true},
+    {"pointer": "/items[*]/qty", "kind": "count", "multi": true},
+    {"pointer": "/items[*]/amount", "kind": "amount", "currency": "KRW", "multi": true},
+    {"pointer": "/total", "kind": "amount", "currency": "KRW", "vat": "excluded"},
+    {"pointer": "/contact/url", "kind": "url"},
+    {"pointer": "/memo", "kind": "prose", "skip": true}
+  ]
+}

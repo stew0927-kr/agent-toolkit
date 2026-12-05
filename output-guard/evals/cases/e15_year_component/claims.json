@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "claims": [
+    {
+      "pointer": "/year",
+      "kind": "number"
+    }
+  ]
+}

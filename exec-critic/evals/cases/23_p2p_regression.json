@@ -1,0 +1,65 @@
+{
+  "after_freeze": {
+    "write": {
+      "src/shop/orders.py": "def total(values):\n    return sum(values)\n\ndef count(values):\n    return -1\n"
+    }
+  },
+  "bundle": {
+    "attempt_id": "CR-1-a1",
+    "base_commit": "HEAD",
+    "behavior_contract": {
+      "excludes": [
+        "empty input returns 42"
+      ],
+      "must_fail_on_base": true,
+      "observable": [
+        "return_value"
+      ],
+      "p2p": [
+        "test_orders.TestOrders.test_count"
+      ],
+      "requirement": "total returns the sum of the numbers",
+      "schema": "exec-critic.contract/1"
+    },
+    "editable_paths": [
+      "src/shop/orders.py"
+    ],
+    "framework": "unittest",
+    "frozen_paths": [
+      "tests/test_orders.py"
+    ],
+    "issue_id": "CR-1",
+    "pythonpath": [
+      "src",
+      "tests"
+    ],
+    "schema": "exec-critic.test-bundle/1",
+    "test_command": [
+      "python",
+      "-m",
+      "unittest",
+      "test_orders"
+    ],
+    "timeout_s": 30,
+    "under_test": [
+      "src/shop/orders.py"
+    ]
+  },
+  "category": "verify",
+  "expect": {
+    "accept": false,
+    "code": "V_P2P_REGRESSION",
+    "exit": 1
+  },
+  "files": {
+    "src/shop/__init__.py": "from .orders import total, count\n",
+    "src/shop/orders.py": "def total(values):\n    return 42\n\ndef count(values):\n    return len(values)\n",
+    "tests/test_orders.py": "import unittest\nfrom shop import total, count\n\nclass TestOrders(unittest.TestCase):\n    def test_sum(self):\n        self.assertEqual(total([1, 2]), 3)\n\n    def test_count(self):\n        self.assertEqual(count([1, 2]), 2)\n"
+  },
+  "name": "23_p2p_regression",
+  "steps": [
+    "qualify",
+    "freeze",
+    "verify"
+  ]
+}

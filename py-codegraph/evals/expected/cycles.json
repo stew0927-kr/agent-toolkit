@@ -1,0 +1,32 @@
+{
+  "counts": {
+    "hard": 1,
+    "package_init": 0
+  },
+  "cycles": [
+    {
+      "id": "C1",
+      "kind": "hard",
+      "modules": [
+        "cyc/a.py",
+        "cyc/b.py"
+      ],
+      "path": [
+        {
+          "from": "cyc/a.py",
+          "line": 3,
+          "to": "cyc/b.py"
+        },
+        {
+          "from": "cyc/b.py",
+          "line": 3,
+          "to": "cyc/a.py"
+        }
+      ],
+      "size": 2
+    }
+  ],
+  "self_imports": [],
+  "total": 1,
+  "truncated": false
+}

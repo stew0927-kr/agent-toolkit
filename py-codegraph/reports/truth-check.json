@@ -1,0 +1,381 @@
+{
+  "pass": 75,
+  "fail": 0,
+  "rows": [
+    {
+      "check": "cycle:cyc_true:exit",
+      "ok": true,
+      "detail": "expected 1 got 1"
+    },
+    {
+      "check": "cycle:cyc_true:scc:cyc_true.a",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "cycle:cyc_true:scc:cyc_true.b",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "cycle:cyc_typeonly:exit",
+      "ok": true,
+      "detail": "expected 0 got 0"
+    },
+    {
+      "check": "cycle:cyc_reexport:exit",
+      "ok": true,
+      "detail": "expected 0 got 0"
+    },
+    {
+      "check": "cycle:cyc_self:exit",
+      "ok": true,
+      "detail": "expected 0 got 0"
+    },
+    {
+      "check": "cycle:cyc_annotation:exit",
+      "ok": true,
+      "detail": "expected 1 got 1"
+    },
+    {
+      "check": "edge:app.api.boot->app.core.Engine",
+      "ok": true,
+      "detail": "kinds=['call']"
+    },
+    {
+      "check": "edge:app.core.Engine._spin->app.util.parse",
+      "ok": true,
+      "detail": "kinds=['call']"
+    },
+    {
+      "check": "edge:app.sub.inner.Thing.wrap->app.core.Engine",
+      "ok": true,
+      "detail": "kinds=['call']"
+    },
+    {
+      "check": "edge:app.sub.inner.Thing.clean->app.util.parse",
+      "ok": true,
+      "detail": "kinds=['call']"
+    },
+    {
+      "check": "edge:app.sub.deeper.leaf.leaf_parse->app.util.parse",
+      "ok": true,
+      "detail": "kinds=['call']"
+    },
+    {
+      "check": "edge:app.names.star_use->app.util.foo_bar",
+      "ok": true,
+      "detail": "kinds=['call']"
+    },
+    {
+      "check": "edge:app.names.alias_use->app.util.parse",
+      "ok": true,
+      "detail": "kinds=['call']"
+    },
+    {
+      "check": "edge:app.methods.Service.save->app.methods.Service._write",
+      "ok": true,
+      "detail": "kinds=['call']"
+    },
+    {
+      "check": "edge:app.methods.Reporter.use->app.methods.report",
+      "ok": true,
+      "detail": "kinds=['call']"
+    },
+    {
+      "check": "edge:app.dyn.dispatch:no-call",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "edge:app.dyn.run_registry->app.dyn._registry",
+      "ok": true,
+      "detail": "kinds=['call']"
+    },
+    {
+      "check": "edge:app.dyn.via_map->app.util.parse",
+      "ok": true,
+      "detail": "kinds=['reference']"
+    },
+    {
+      "check": "edge:app.dyn.deferred->app.util.parse",
+      "ok": true,
+      "detail": "kinds=['call']"
+    },
+    {
+      "check": "edge:app.cycle_b.call_use_b->app.typing_only.use_b",
+      "ok": true,
+      "detail": "kinds=['call']"
+    },
+    {
+      "check": "edge:app.typing_only.use_b->app.cycle_b.BThing",
+      "ok": true,
+      "detail": "kinds=['annotation']"
+    },
+    {
+      "check": "false-positive:app.methods.Reporter.use!->app.methods.Reporter.report",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "false-positive:app.methods.Shadow.run!->app.util.parse",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "false-positive:app.dyn.dispatch!->app.util.parse",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "false-positive:app.dyn.via_lambda!->app.util.parse",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "false-positive:app.other.parse!->app.util.parse",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:hit:parse",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:hit:Engine",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:hit:foo_bar",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:hit:getHTTPResponse",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:hit:URLParser",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:hit:한글함수",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:hit:한글클래스",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:hit:leaf_parse",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:'foo(bar)'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:'\"unbalanced'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:'a AND b'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:'c++'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:'def f(x):'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:'*'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:'-x'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:'NEAR(a b)'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:'^start'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:'colname:value'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:'x\" OR 1=1; DROP TABLE nodes; --'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:\"'; DELETE FROM edges; --\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:''",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:'   '",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:'한글 검색'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:'a\\x00b'",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "fts:safe:\"' OR '1'='1\"",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "orphans:gone:user_fn",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "orphans:gone:user_cls",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "orphans:gone:user.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "orphans:kept:base_fn",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "orphans:kept:BaseOnly",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "orphans:dangling-edges",
+      "ok": true,
+      "detail": "0"
+    },
+    {
+      "check": "orphans:fts-rows",
+      "ok": true,
+      "detail": "4/4"
+    },
+    {
+      "check": "orphans:status-strict",
+      "ok": true,
+      "detail": "[\"W_ORPHAN_SYMBOLS\"]"
+    },
+    {
+      "check": "paths:indexed:dir with space/mod_space.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "paths:indexed:한글디렉토리/모듈.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "paths:indexed:pct%dir/hash#file.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "paths:indexed:amp&dir/x.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "paths:indexed:plus+dir/eq=file.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "paths:indexed:CamelDir/Mixed.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "paths:indexed:lower/mixed.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "paths:no-backslash",
+      "ok": true,
+      "detail": "converted=[] missing=[]"
+    },
+    {
+      "check": "paths:backslash-literal",
+      "ok": true,
+      "detail": "back\\slash.py"
+    },
+    {
+      "check": "paths:distinct-case",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "parse:indexed:good.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "parse:indexed:bad_encoding.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "parse:failed:bad_syntax.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "parse:failed:py2_only.py",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "check": "parse:init-survived",
+      "ok": true,
+      "detail": "5"
+    }
+  ]
+}

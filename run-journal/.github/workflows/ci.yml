@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.10", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: unit tests
+        run: python -m unittest discover -s tests -q
+        env:
+          PYTHONPATH: .
+      - name: selftest
+        run: python -m run_journal selftest
+      - name: doctor on a fresh database
+        shell: bash
+        run: |
+          python -m run_journal --db "$RUNNER_TEMP/journal.db" init
+          python -m run_journal --db "$RUNNER_TEMP/journal.db" doctor

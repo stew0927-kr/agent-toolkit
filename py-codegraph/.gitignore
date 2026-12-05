@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.codegraph/
+*.db
+*.db-wal
+*.db-shm
+reports/tmp/
+.venv/

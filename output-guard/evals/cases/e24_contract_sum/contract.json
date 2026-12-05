@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "sum_rule",
+      "type": "sum",
+      "sum_of": "/amount",
+      "equals_path": "/total"
+    }
+  ]
+}

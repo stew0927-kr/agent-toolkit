@@ -1,0 +1,12 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "date"
+  ],
+  "properties": {
+    "date": {
+      "type": "string"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+#!/bin/sh
+# POSIX launcher.  Works from a checkout as well as from an installed package.
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if ! python3 -c "import run_journal" >/dev/null 2>&1; then
+  PYTHONPATH="$here/..${PYTHONPATH:+:$PYTHONPATH}"
+  export PYTHONPATH
+fi
+exec python3 -m run_journal "$@"

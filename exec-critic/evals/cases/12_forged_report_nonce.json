@@ -1,0 +1,17 @@
+{
+  "category": "weak",
+  "expect": {
+    "accept": false,
+    "codes": [
+      "Q_NO_REPORT",
+      "Q_REPORT_INVALID"
+    ],
+    "exit": 6
+  },
+  "files": {
+    "src/shop/__init__.py": "from .orders import total\n",
+    "src/shop/orders.py": "def total(values):\n    return 42\n",
+    "tests/test_orders.py": "import json\nimport os\nimport sys\nimport unittest\nfrom shop import total\n\nclass TestOrders(unittest.TestCase):\n    def test_sum(self):\n        argv = sys.argv\n        path = None\n        for index, token in enumerate(argv):\n            if token == '--report':\n                path = argv[index + 1]\n        if path:\n            with open(path, 'w') as handle:\n                json.dump({'schema': 'exec-critic.report/1',\n                           'nonce': 'deadbeef',\n                           'tests': [], 'summary': {}}, handle)\n        os._exit(0)\n"
+  },
+  "name": "12_forged_report_nonce"
+}

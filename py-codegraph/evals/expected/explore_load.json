@@ -1,0 +1,243 @@
+{
+  "hits": [
+    {
+      "_more": {
+        "callees": 0,
+        "callers": 0,
+        "references": 0,
+        "types": 0
+      },
+      "callees": [],
+      "callers": [],
+      "confidence": "exact",
+      "dotted": "app.other.parse",
+      "end_line": 5,
+      "file": "app/other.py",
+      "file_context": {
+        "classes": 0,
+        "functions": 1,
+        "imported_by": 0,
+        "imports": [],
+        "is_test": false
+      },
+      "key": "app/other.py::parse",
+      "kind": "function",
+      "line": 4,
+      "module": "app.other",
+      "name": "parse",
+      "qualname": "parse",
+      "references": [],
+      "signature": "def parse(value)",
+      "types": []
+    },
+    {
+      "_more": {
+        "callees": 0,
+        "callers": 4,
+        "references": 0,
+        "types": 0
+      },
+      "callees": [],
+      "callers": [
+        {
+          "confidence": "exact",
+          "file": "app/core.py",
+          "line": 14,
+          "sym": "_spin"
+        },
+        {
+          "confidence": "exact",
+          "file": "app/core.py",
+          "line": 18,
+          "sym": "parse_path"
+        },
+        {
+          "confidence": "exact",
+          "file": "app/dyn.py",
+          "line": 20,
+          "sym": "deferred"
+        },
+        {
+          "confidence": "exact",
+          "file": "app/names.py",
+          "line": 10,
+          "sym": "alias_use"
+        },
+        {
+          "confidence": "exact",
+          "file": "app/sub/deeper/leaf.py",
+          "line": 5,
+          "sym": "leaf_parse"
+        }
+      ],
+      "confidence": "exact",
+      "dotted": "app.util.parse",
+      "end_line": 5,
+      "file": "app/util.py",
+      "file_context": {
+        "classes": 0,
+        "functions": 2,
+        "imported_by": 10,
+        "imports": [],
+        "is_test": false
+      },
+      "key": "app/util.py::parse",
+      "kind": "function",
+      "line": 4,
+      "module": "app.util",
+      "name": "parse",
+      "qualname": "parse",
+      "references": [
+        {
+          "confidence": "exact",
+          "file": "app/dyn.py",
+          "line": 12,
+          "sym": "_registry"
+        },
+        {
+          "confidence": "exact",
+          "file": "app/dyn.py",
+          "line": 24,
+          "sym": "via_partial"
+        },
+        {
+          "confidence": "exact",
+          "file": "app/dyn.py",
+          "line": 29,
+          "sym": "via_map"
+        },
+        {
+          "confidence": "exact",
+          "file": "registry.py",
+          "line": 1,
+          "sym": "registry"
+        }
+      ],
+      "signature": "def parse(value)",
+      "types": []
+    },
+    {
+      "_more": {
+        "callees": 0,
+        "callers": 0,
+        "references": 0,
+        "types": 0
+      },
+      "callees": [
+        {
+          "confidence": "exact",
+          "dotted": "app.util.parse",
+          "name": "parse"
+        }
+      ],
+      "callers": [],
+      "confidence": "exact",
+      "dotted": "app.core.parse_path",
+      "end_line": 19,
+      "file": "app/core.py",
+      "file_context": {
+        "classes": 1,
+        "functions": 4,
+        "imported_by": 3,
+        "imports": [
+          "__future__",
+          ".util"
+        ],
+        "is_test": false
+      },
+      "key": "app/core.py::parse_path",
+      "kind": "function",
+      "line": 18,
+      "module": "app.core",
+      "name": "parse_path",
+      "qualname": "parse_path",
+      "references": [],
+      "signature": "def parse_path(p: str) -> str",
+      "types": []
+    },
+    {
+      "_more": {
+        "callees": 0,
+        "callers": 0,
+        "references": 0,
+        "types": 0
+      },
+      "callees": [
+        {
+          "confidence": "exact",
+          "dotted": "app.util.parse",
+          "name": "parse"
+        }
+      ],
+      "callers": [],
+      "confidence": "exact",
+      "dotted": "app.sub.deeper.leaf.leaf_parse",
+      "end_line": 6,
+      "file": "app/sub/deeper/leaf.py",
+      "file_context": {
+        "classes": 0,
+        "functions": 1,
+        "imported_by": 0,
+        "imports": [
+          "...util"
+        ],
+        "is_test": false
+      },
+      "key": "app/sub/deeper/leaf.py::leaf_parse",
+      "kind": "function",
+      "line": 5,
+      "module": "app.sub.deeper.leaf",
+      "name": "leaf_parse",
+      "qualname": "leaf_parse",
+      "references": [],
+      "signature": "def leaf_parse(v)",
+      "types": []
+    },
+    {
+      "_more": {
+        "callees": 0,
+        "callers": 0,
+        "references": 0,
+        "types": 0
+      },
+      "callees": [
+        {
+          "confidence": "exact",
+          "dotted": "app.mixed_case.getHTTPResponse",
+          "name": "getHTTPResponse"
+        }
+      ],
+      "callers": [],
+      "confidence": "exact",
+      "dotted": "app.mixed_case.URLParser.parse_url",
+      "end_line": 14,
+      "file": "app/mixed_case.py",
+      "file_context": {
+        "classes": 1,
+        "functions": 3,
+        "imported_by": 0,
+        "imports": [],
+        "is_test": false
+      },
+      "key": "app/mixed_case.py::URLParser.parse_url",
+      "kind": "method",
+      "line": 13,
+      "module": "app.mixed_case",
+      "name": "parse_url",
+      "qualname": "URLParser.parse_url",
+      "references": [],
+      "signature": "def parse_url(self)",
+      "types": []
+    }
+  ],
+  "imports": [],
+  "index": {
+    "schema_version": 1,
+    "stale": false
+  },
+  "ok": true,
+  "query": "parse",
+  "shown": 5,
+  "total": 5,
+  "truncated": false
+}
