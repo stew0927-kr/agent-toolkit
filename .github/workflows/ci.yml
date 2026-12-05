@@ -1,0 +1,219 @@
+name: ci
+
+# 모노레포 루트 CI.
+# - 바뀐 도구만 골라 테스트하고, 워크플로 자체·루트 파일·README 등 도구 밖 경로가 바뀌거나
+#   workflow_dispatch 이면 8개 도구를 전부 돌린다.
+# - 각 도구는 폴더 = 프로그램이라 `working-directory: <도구>`에서 표준 unittest를 돌린다.
+#   (외부 패키지 0개 → actions/setup-python@v5 만 쓴다. pytest 설치는 하지 않는다.)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  select:
+    name: pick tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tools: ${{ steps.pick.outputs.tools }}
+      reason: ${{ steps.pick.outputs.reason }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # push에서는 github.event.before와 비교하려면 전체 이력이 필요하다.
+          fetch-depth: 0
+
+      - name: Decide which tools changed
+        id: pick
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+
+          TOOLS = [
+              "cron-guard",
+              "agent-hooks",
+              "merge-gate",
+              "output-guard",
+              "py-codegraph",
+              "exec-critic",
+              "circuit-guard",
+              "run-journal",
+          ]
+          out_path = os.environ["GITHUB_OUTPUT"]
+          event = os.environ.get("EVENT_NAME", "")
+          before = os.environ.get("BEFORE_SHA", "") or ""
+          base = os.environ.get("BASE_SHA", "") or ""
+          head = os.environ.get("HEAD_SHA", "") or ""
+
+
+          def emit(tools, reason):
+              # tools는 반드시 1개 이상. 아니면 GH Actions 매트릭스가 비어 잡이 실패한다.
+              tools = tools or list(TOOLS)
+              with open(out_path, "a", encoding="utf-8") as fh:
+                  fh.write("tools=" + json.dumps(tools) + "\n")
+                  fh.write("reason=" + reason + "\n")
+              print("tools:", ", ".join(tools))
+              print("reason:", reason)
+              summary = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary:
+                  with open(summary, "a", encoding="utf-8") as fh:
+                      fh.write("### CI selection\n\n")
+                      fh.write(f"- reason: {reason}\n")
+                      fh.write(f"- tools: {', '.join(tools)}\n")
+              sys.exit(0)
+
+
+          if event == "workflow_dispatch":
+              emit(TOOLS, "workflow_dispatch → 전체 8개 도구")
+
+          if event == "pull_request":
+              if not base or not head:
+                  emit(TOOLS, "pull_request base/head sha 없음 → 전체")
+              rev_range = f"{base}...{head}"
+          else:
+              zero = set(before) == {"0"}
+              known = before and not zero
+              if known:
+                  probe = subprocess.run(
+                      ["git", "cat-file", "-e", before + "^{commit}"],
+                      capture_output=True,
+                      text=True,
+                  )
+                  known = probe.returncode == 0
+              if not known:
+                  emit(TOOLS, f"비교할 이전 커밋 없음(before={before or '빈 값'}) → 전체")
+              rev_range = f"{before}..{head}"
+
+          try:
+              diff = subprocess.run(
+                  ["git", "diff", "--name-only", "--no-renames", rev_range],
+                  capture_output=True,
+                  text=True,
+                  check=True,
+              )
+          except subprocess.CalledProcessError as exc:
+              emit(TOOLS, f"git diff 실패({rev_range}) → 전체: {exc.stderr.strip()[:200]}")
+
+          files = [line for line in diff.stdout.splitlines() if line.strip()]
+          if not files:
+              emit(TOOLS, f"변경 파일 없음({rev_range}) → 전체")
+
+          selected = []
+          for path in files:
+              parts = path.split("/")
+              if len(parts) >= 2 and parts[0] in TOOLS:
+                  if parts[0] not in selected:
+                      selected.append(parts[0])
+                  continue
+              # 도구 밖 경로(.github/workflows/ci.yml, 루트 README 등)가 바뀌면
+              # 어느 도구에 영향이 갈지 알 수 없으므로 전부 돌린다.
+              emit(TOOLS, f"도구 밖 경로 변경({path}) → 전체")
+
+          emit(selected, "변경된 도구: " + ", ".join(selected))
+          PY
+
+  test:
+    name: ${{ matrix.tool }} · ${{ matrix.os }}
+    needs: select
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        tool: ${{ fromJSON(needs.select.outputs.tools) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.tool }}
+    env:
+      PYTHONPATH: .
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          # circuit-guard는 tests/가 패키지라 top-level dir을 도구 루트로 잡아야 한다.
+          case "${{ matrix.tool }}" in
+            circuit-guard) python -m unittest discover -s tests -t . ;;
+            *)             python -m unittest discover -s tests ;;
+          esac
+
+      - name: Selftest / doctor
+        shell: bash
+        run: |
+          set -euo pipefail
+          db="$RUNNER_TEMP/${{ matrix.tool }}.db"
+          case "${{ matrix.tool }}" in
+            cron-guard)
+              # 빈 원장을 만들고 상태 점검(등록 작업 0개에서도 OK=0이어야 한다).
+              python -m cron_guard --db "$db" init
+              python -m cron_guard --db "$db" check
+              ;;
+            agent-hooks)
+              # 격리 디렉터리에서 훅 시나리오를 리플레이한다(doctor는 설치 대상이 필요).
+              python -m agent_hooks simulate \
+                --out "$RUNNER_TEMP/agent-hooks-simulate.md" \
+                --json-out "$RUNNER_TEMP/agent-hooks-simulate.json"
+              ;;
+            merge-gate)
+              # 동결 평가셋 일괄 평가(종료 코드 20이면 실패).
+              python -m merge_gate eval \
+                --json "$RUNNER_TEMP/merge-gate-eval.json" \
+                --markdown "$RUNNER_TEMP/merge-gate-eval.md"
+              ;;
+            output-guard)
+              python -m output_guard selftest
+              ;;
+            py-codegraph)
+              # selftest/doctor 진입점이 없다. 스캐너·인덱스·CLI·MCP는 unittest가 덮는다.
+              echo "py-codegraph: selftest 없음 — unittest만 실행"
+              ;;
+            exec-critic)
+              python -m exec_critic selftest
+              ;;
+            circuit-guard)
+              python -m circuit_guard selftest
+              python -m circuit_guard doctor --db "$db"
+              ;;
+            run-journal)
+              python -m run_journal selftest
+              python -m run_journal --db "$db" init
+              python -m run_journal --db "$db" doctor
+              ;;
+            *)
+              echo "unknown tool: ${{ matrix.tool }}" >&2
+              exit 1
+              ;;
+          esac
