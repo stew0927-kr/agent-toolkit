@@ -90,7 +90,11 @@ class Sandbox(object):
 
 def materialize_archive(repo, commit, destination):
     """Extract ``git archive <commit>`` into destination (read-only on the repo)."""
-    result = proc.git(repo, "archive", "--format=tar", commit)
+    # Windows 기본 core.autocrlf=true면 git archive가 작업트리 변환을 적용해 tar 안
+    # 파일이 CRLF가 된다. 그러면 동결 해시와 패치 적용이 전부 어긋나므로 바이트를
+    # 그대로 내보낸다(작업트리는 git 저장소가 아니라 .gitattributes도 못 읽는다).
+    result = proc.git(repo, "-c", "core.autocrlf=false", "-c", "core.eol=lf",
+                      "archive", "--format=tar", commit)
     if result.rc != 0:
         raise ECError("E_GIT", "git archive failed: %s" % result.stderr_text[-500:])
     os.makedirs(destination, exist_ok=True)

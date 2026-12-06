@@ -69,6 +69,28 @@ def _git(root, *args):
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
+_POSIX_TMP = "/tmp/"
+
+
+def _localize_temp_paths(value):
+    """픽스처의 POSIX ``/tmp/...`` 경로를 이 플랫폼의 임시 디렉터리로 옮긴다.
+
+    동결 케이스 파일은 플랫폼 독립 표기로 ``/tmp``를 쓰는데 Windows에는 ``/tmp``가
+    없다(``D:\\tmp``). 파일 내용 안의 같은 문자열까지 바꿔야 픽스처가 만드는
+    마커와 그 마커를 보는 테스트 코드가 같은 경로를 가리킨다. POSIX에서는 그대로 둔다.
+    """
+    if os.name != "nt":
+        return value
+    root = tempfile.gettempdir().replace("\\", "/").rstrip("/") + "/"
+    if isinstance(value, str):
+        return value.replace(_POSIX_TMP, root)
+    if isinstance(value, list):
+        return [_localize_temp_paths(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _localize_temp_paths(item) for key, item in value.items()}
+    return value
+
+
 def _apply_actions(root, actions):
     for rel, text in (actions.get("write") or {}).items():
         _write(root, rel, text)
@@ -93,6 +115,7 @@ def _apply_actions(root, actions):
         if os.path.exists(marker):
             os.unlink(marker)
     for marker in actions.get("touch") or []:
+        os.makedirs(os.path.dirname(marker) or ".", exist_ok=True)
         with open(marker, "w", encoding="utf-8") as handle:
             handle.write("1")
     if actions.get("git_add"):
@@ -233,6 +256,7 @@ def _parallel_verify(repo, attempt_id, state_dir, count):
 
 
 def run_case(spec, workroot):
+    spec = _localize_temp_paths(spec)
     name = spec["name"]
     root = tempfile.mkdtemp(prefix="case-" + name + "-", dir=workroot)
     repo = os.path.join(root, "repo")

@@ -148,19 +148,54 @@ class SqliteStore(Store):
             raise StoreError(f"DB 연결 실패: {exc}", code="CG-E107", sqlite_code=str(exc)) from exc
         conn.row_factory = sqlite3.Row
         if not self.is_memory:
-            try:
-                conn.execute("PRAGMA journal_mode=WAL")
-            except sqlite3.DatabaseError as exc:
-                conn.close()
-                raise StoreError(f"DB 파일을 열 수 없습니다(손상 의심): {exc}", code="CG-E203",
-                                 sqlite_code=str(exc)) from exc
-            except sqlite3.Error:
-                pass
+            # 여러 프로세스가 동시에 열면 journal_mode 전환이 SQLITE_BUSY/LOCKED로
+            # 실패할 수 있다. 설정은 DB에 영속되므로 이미 WAL이면 그대로 쓰고,
+            # 아직이면 busy_timeout 안에서 재시도한다.
+            conn.execute(f"PRAGMA busy_timeout={self.busy_ms}")
+            self._enable_wal(conn)
         conn.execute("PRAGMA synchronous=NORMAL")
         conn.execute(f"PRAGMA busy_timeout={self.busy_ms}")
         conn.execute("PRAGMA foreign_keys=ON")
         conn.execute("PRAGMA wal_autocheckpoint=1000")
         return conn
+
+    def _current_journal_mode(self, conn: sqlite3.Connection) -> str:
+        try:
+            row = conn.execute("PRAGMA journal_mode").fetchone()
+        except sqlite3.Error:
+            return ""
+        return str(row[0]).lower() if row else ""
+
+    def _enable_wal(self, conn: sqlite3.Connection) -> None:
+        """WAL 전환을 잠금 경합에 견디게 한다(다른 프로세스가 이미 WAL이면 통과)."""
+        deadline = self._clock.monotonic() + max(1.0, self.busy_ms / 1000.0)
+        delay = 0.01
+        last: sqlite3.Error | None = None
+        while True:
+            try:
+                conn.execute("PRAGMA journal_mode=WAL").fetchone()
+                return
+            except sqlite3.OperationalError as exc:  # database is locked / busy
+                last = exc
+                message = str(exc).lower()
+                if "locked" not in message and "busy" not in message:
+                    break
+            except sqlite3.DatabaseError as exc:
+                conn.close()
+                raise StoreError(f"DB 파일을 열 수 없습니다: {exc}", code="CG-E203",
+                                 sqlite_code=str(exc)) from exc
+            if self._clock.monotonic() > deadline:
+                break
+            self._clock.sleep(delay)
+            delay = min(delay * 2, 0.2)
+        if self._current_journal_mode(conn) == "wal":
+            return  # 다른 프로세스가 이미 바꿔 두었다
+        conn.close()
+        raise StoreError(
+            "DB 파일을 WAL로 열지 못했습니다(다른 프로세스가 잠금 중)"
+            + (f": {last}" if last else ""),
+            code="CG-E203", sqlite_code=str(last) if last else "",
+        )
 
     def _conn(self) -> sqlite3.Connection:
         conn = getattr(self._local, "conn", None)

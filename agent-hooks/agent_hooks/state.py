@@ -39,8 +39,9 @@ def file_lock(target: str | os.PathLike[str], timeout: float = 2.0, stale: float
     """`<target>.lock`을 O_CREAT|O_EXCL로 잡는다. 오래된 락은 stale로 보고 제거.
 
     Windows에서는 이미 다른 프로세스가 연 락 파일에 O_EXCL을 걸면 EEXIST가 아니라
-    EACCES(PermissionError)가 온다. 그래서 락 파일이 존재하는 PermissionError는
-    "누가 잡고 있음"으로 보고 재시도한다.
+    EACCES(PermissionError)가 온다. 한 스레드가 락을 지우는 중(delete pending)이면
+    이름이 사라져 exists()는 False인데 생성은 다시 EACCES로 실패하기도 한다.
+    그래서 두 경우 모두 timeout 안에서 재시도하고, 시간이 다 되면 원인을 구분해 알린다.
     """
     lock_path = str(target) + ".lock"
     os.makedirs(os.path.dirname(lock_path) or ".", exist_ok=True)
@@ -51,19 +52,22 @@ def file_lock(target: str | os.PathLike[str], timeout: float = 2.0, stale: float
             fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             break
         except OSError as exc:
-            contended = isinstance(exc, FileExistsError) or (
-                isinstance(exc, PermissionError) and os.path.exists(lock_path))
-            if not contended:
+            if not isinstance(exc, (FileExistsError, PermissionError)):
                 raise StateError(f"상태 락 파일을 만들 수 없습니다: {lock_path} ({exc})") from exc
             try:
-                age = time.time() - os.path.getmtime(lock_path)
-                if age > stale:
-                    os.unlink(lock_path)
-                    continue
+                age: float | None = time.time() - os.path.getmtime(lock_path)
             except OSError:
-                pass
+                age = None
+            if age is not None and age > stale:
+                try:
+                    os.unlink(lock_path)
+                except OSError:
+                    pass
+                continue
             if time.monotonic() > deadline:
-                raise StateError(f"상태 락을 잡지 못했습니다(다른 훅이 오래 실행 중?): {lock_path}")
+                if age is None and isinstance(exc, PermissionError):
+                    raise StateError(f"상태 락 파일을 만들 수 없습니다: {lock_path} ({exc})") from exc
+                raise StateError(f"상태 락을 잡지 못했습니다(다른 훅이 오래 실행 중?): {lock_path}") from exc
             time.sleep(0.005)
     try:
         if fd is not None:

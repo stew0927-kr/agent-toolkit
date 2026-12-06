@@ -211,7 +211,11 @@ def parse_patch_deletions(patch_bytes):
 
 
 def apply_patch(directory, patch_path):
-    result = proc.run(["git", "apply", "--whitespace=nowarn", patch_path], cwd=directory)
+    # 작업 트리는 git 저장소가 아니므로 .gitattributes를 읽지 않는다. Windows 기본
+    # core.autocrlf=true면 git apply가 LF 패치를 CRLF로 써서 내용·해시가 어긋난다.
+    # 패치는 바이트 계약이므로 이 호출에서만 변환을 끈다.
+    result = proc.run(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf",
+                       "apply", "--whitespace=nowarn", patch_path], cwd=directory)
     if result.rc != 0:
         raise ECError("E_GIT", "git apply failed: %s" % result.stderr_text[-500:])
     return result

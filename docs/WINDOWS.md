@@ -27,6 +27,7 @@
 | | `/tmp/p`, `C:/` 소문자, `state_file` `/` 구분자 등 7건 | POSIX 표기를 전제한 테스트 단언 | `os.path.join`/`os.path.abspath`/`casefold=False`/`os.path.basename`로 플랫폼 중립화 |
 | `exec-critic` (46) | `AssertionError: pass_fds not supported on Windows` | `subprocess`는 Windows에서 `pass_fds`를 지원하지 않는데 nonce 전달이 fd 상속을 씀 | `os.pipe()`의 읽기 핸들을 `os.set_inheritable(True)`로 켜고 `close_fds=False`로 상속. POSIX는 기존 `pass_fds` 유지 |
 | | 동결 코퍼스 불일치, `audit` exit 8 | CRLF | `.gitattributes` + selftest 픽스처 `newline="\n"` |
+| | 패치 모드 2건(`V_FROZEN_MODIFIED`, patch does not apply), `selftest` 마커 경로 오류 | `git archive`·`git apply`가 `core.autocrlf=true`를 따라 작업 트리에 CRLF를 씀(작업 트리는 git 저장소가 아니라 `.gitattributes`도 못 읽음). 픽스처는 `/tmp/...` 마커를 씀 | `git -c core.autocrlf=false -c core.eol=lf archive/apply`로 바이트 고정, Windows에서는 픽스처의 `/tmp/`를 `tempfile.gettempdir()`로 치환 |
 | `output-guard` (2) | `FROZEN 불일치` 34케이스 | CRLF | `.gitattributes` |
 | `py-codegraph` (4) | `ModuleNotFoundError: No module named 'resource'` | `scripts/bench.py`가 POSIX 전용 모듈을 최상위에서 import | `resource`를 try/except로 감싸고 Windows는 `psapi.GetProcessMemoryInfo`로 RSS, 실패하면 `None` |
 | | `a\b.py` 스캔 테스트 | NTFS는 파일 이름에 역슬래시를 허용하지 않아 같은 테스트를 만들 수 없음 | 이름 조합 단계(`_join_rel`) 검증은 전 플랫폼에서, 파일시스템 테스트는 POSIX에서만(사유 명시 skip) |
@@ -36,6 +37,13 @@
 | `merge-gate` (5) | `--help` exit 1, `eval` exit 10 | 한글 도움말 출력 크래시 + CRLF로 평가 케이스 의미가 바뀜(동결 검증도 실패) | CLI UTF-8, `.gitattributes` |
 | | in-place `getcwd` 비교 | 임시 경로가 8.3 단축명(`RUNNER~1`)으로 돌아옴 | 양쪽을 `os.path.realpath`로 비교 |
 | `run-journal` (3) | `Can't get local object ...<locals>.worker` + `EOFError` | Windows는 spawn만 있어 pickle 가능한 모듈 수준 타깃이 필요 | 테스트 워커를 모듈 수준 함수로 이동 |
+
+## CI에서 추가로 드러난 것 (ubuntu)
+
+- `circuit-guard`의 `test_t64_budget_across_four_processes`가 `database is locked`로
+  간헐 실패했다. 네 프로세스가 동시에 열면서 `PRAGMA journal_mode=WAL`(배타 잠금 필요)이
+  `SQLITE_BUSY`로 죽은 것. `busy_timeout`을 먼저 걸고, 이미 WAL이면 통과, 아니면
+  timeout 안에서 재시도하도록 `SqliteStore._enable_wal`로 분리했다.
 
 ## 손대지 않은 것
 
