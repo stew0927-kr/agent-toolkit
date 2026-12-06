@@ -76,7 +76,7 @@ class ConcurrencyTests(LedgerCase):
 
 class OrphanTests(LedgerCase):
     def test_reclaim_closes_run_and_alerts(self):
-        run_id = self.ledger.start_run("job-a", trigger="test", now=at())
+        run_id = self.ledger.start_run("job-a", trigger="test", now=at(), pid=9999999)
         reclaimed = self.ledger.reclaim_orphan_runs(now=at(hours=13), max_age_sec=12 * 3600)
         self.assertEqual([row["run_id"] for row in reclaimed], [run_id])
         run = self.ledger.get_run(run_id)
@@ -88,6 +88,14 @@ class OrphanTests(LedgerCase):
         payload = json.loads(pending[0]["payload"])
         self.assertTrue(payload["orphaned"])
 
+    def test_alive_local_pid_is_not_reclaimed_by_age_alone(self):
+        run_id = self.ledger.start_run("job-a", trigger="test", now=at())
+        self.assertEqual(
+            self.ledger.reclaim_orphan_runs(now=at(hours=13), max_age_sec=12 * 3600), []
+        )
+        finished = self.ledger.finish_run(run_id, status="success", exit_code=0, finished_at=at(hours=14))
+        self.assertEqual(finished["status"], "success")
+
     def test_young_running_row_is_kept(self):
         self.ledger.start_run("job-a", trigger="test", now=at())
         self.assertEqual(
@@ -95,7 +103,7 @@ class OrphanTests(LedgerCase):
         )
 
     def test_start_run_reclaims_before_refusing(self):
-        old = self.ledger.start_run("job-a", trigger="test", now=at())
+        old = self.ledger.start_run("job-a", trigger="test", now=at(), pid=9999999)
         new = self.ledger.start_run(
             "job-a", trigger="test", now=at(hours=13), reclaim_after_sec=12 * 3600
         )
@@ -212,6 +220,20 @@ class MigrationIdReuseTests(unittest.TestCase):
             result = audit(ledger, snapshot, now=T0)
             codes = [issue.code for issue in result.issues]
             self.assertIn("W_ID_REUSED", codes)
+
+
+class Cycle2RegressionTests(LedgerCase):
+    def test_complete_outbox_requires_claimed_sending_state(self):
+        item_id = self.ledger.enqueue_outbox("run.failed", {"k": "v"}, now=at())
+        row = self.ledger.complete_outbox(item_id, http_status=200, now=at(hours=1))
+        self.assertTrue(row.get("late_result"))
+        self.assertEqual(self.ledger.get_outbox(item_id)["status"], "pending")
+
+    def test_cronexpr_sunday_7_and_step_offset(self):
+        from cron_guard.cronexpr import parse_cron
+        fields = parse_cron("5/15 * * * 7")
+        self.assertEqual(fields[0], {5, 20, 35, 50})
+        self.assertEqual(fields[4], {0})
 
 
 if __name__ == "__main__":

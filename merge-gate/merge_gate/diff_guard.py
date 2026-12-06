@@ -301,8 +301,14 @@ def parse_unified_diff(data: bytes) -> list[FileChange]:
             if match:
                 new_lineno = int(match.group(3))
             in_hunk = True
-        elif in_hunk:
+        elif in_hunk or (
+            raw.startswith("+")
+            and not raw.startswith("+++ ")
+            and (current.path or current.old_path)
+        ):
             if raw.startswith("+"):
+                if not in_hunk:
+                    new_lineno = max(1, new_lineno)
                 current.added += 1
                 current.added_lines.append((new_lineno, raw[1:]))
                 new_lineno += 1

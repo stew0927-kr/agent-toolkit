@@ -64,8 +64,10 @@ def _install():
         key = (reason, str(detail)[:80])
         if key in gaps_emitted:
             return
-        if len(gaps_emitted) >= 50:
+        if len(gaps_emitted) >= 50 and not blocking:
             return
+        if len(gaps_emitted) == 50 and blocking:
+            gaps_emitted.add(("__budget__", "exhausted"))
         gaps_emitted.add(key)
         emit("guard_gap", reason=reason, detail=detail, blocking=bool(blocking))
 
@@ -155,6 +157,10 @@ def _install():
             # the audit demonstrated, so it is refused (and the layer drops).
             emit_gap("os.system", str(args[0])[:200] if args else "", blocking=True)
             block("os.system is not auditable", args[0] if args else "")
+        elif event.startswith(("os.exec", "os.posix_spawn", "os.spawn")):
+            target = str(args[0])[:200] if args else ""
+            emit_gap(event, target, blocking=True)
+            block(f"{event} is not auditable", target)
         elif event.startswith("ctypes."):
             emit_gap("ctypes", event, blocking=True)
         elif event in ("socket.connect", "socket.getaddrinfo", "socket.gethostbyname"):
@@ -180,6 +186,13 @@ def _install():
                 # reported, but they are not a deliberate in-process bypass;
                 # the README states that L4 only covers Python children.
                 emit_gap("non-python child process", program, blocking=False)
+            elif program and _looks_like_python(program):
+                for tok in argv[1:]:
+                    if tok == "--":
+                        break
+                    if tok.startswith("-") and not tok.startswith("--") and any(c in tok[1:] for c in ("E", "I", "S")):
+                        emit_gap("python isolated child (-E/-I/-S)", " ".join(argv[:6]), blocking=True)
+                        break
 
     sys.addaudithook(hook)
 

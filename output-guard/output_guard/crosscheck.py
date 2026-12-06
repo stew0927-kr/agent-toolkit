@@ -42,7 +42,7 @@ QUANTITY_UNITS = frozenset(korenum.UNIT_WORDS)
 SPACED_THOUSANDS = re.compile(r"\d{1,3}(?:[ \u00a0]\d{3})+")
 #: 공백 구분 전화번호를 값싸게 미리 걸러낸다(모든 숫자 위치에서 4개 패턴을 돌리지 않게).
 SPACED_PHONE_HINT = re.compile(r"\d{2,4}[ ]+\d{3,4}[ -]?\d{4}")
-DATE_HINT = re.compile(r"\d{4}[-./_]\d|\d{1,2}[-./]\d|\d{4}\s*년|\d{1,2}\s*월|\d{1,2}:\d{2}")
+DATE_HINT = re.compile(r"\d{4}[-./_]\d|\d{1,2}[-./]\d|\d{4}\s*년|\d{1,2}\s*월|(?<!\d)(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?(?!\d)")
 VAT_PATTERNS = {
     "included": ("부가세 포함", "부가세포함", "vat 포함", "세금 포함", "부가세 포함가"),
     "excluded": ("부가세 별도", "부가세별도", "vat 별도", "세금 별도", "부가세 제외"),

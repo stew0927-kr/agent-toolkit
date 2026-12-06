@@ -420,7 +420,7 @@ class Guard:
                 try:
                     row = self.breaker.record(resolved, permit, sample, deadline=deadline)
                     state = row.state
-                except StoreBusy:
+                except StoreError:
                     warnings.append("CG-W018")
                     state = decision.state
             else:

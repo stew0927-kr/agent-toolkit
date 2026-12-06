@@ -200,10 +200,18 @@ class SqliteStore(Store):
     def _conn(self) -> sqlite3.Connection:
         conn = getattr(self._local, "conn", None)
         if conn is None:
+            new_conn = self._new_connection()
             with self._lock:
-                conn = self._new_connection()
-                self._local.conn = conn
-                self._connections.append((threading.current_thread(), conn))
+                conn = getattr(self._local, "conn", None)
+                if conn is None:
+                    self._local.conn = new_conn
+                    self._connections.append((threading.current_thread(), new_conn))
+                    conn = new_conn
+                else:
+                    try:
+                        new_conn.close()
+                    except sqlite3.Error:
+                        pass
         return conn
 
     # ------------------------------------------------------------------ 스키마

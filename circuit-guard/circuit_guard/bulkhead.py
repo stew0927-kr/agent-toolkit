@@ -365,13 +365,16 @@ class LeaseBulkhead:
                     return
                 lease_box["released"] = True
             stop.set()
-            with self._leases_lock:
-                self._leases.pop(key, None)
             try:
                 with self.store.transaction():
                     self.store.lease_release(self.name, slot, owner)
             except Exception:
                 pass
+            if thread is not None and thread is not threading.current_thread() and thread.is_alive():
+                thread.join(timeout=1.0)
+            with self._leases_lock:
+                if thread is None or not thread.is_alive():
+                    self._leases.pop(key, None)
 
         with self._leases_lock:
             self._leases[key] = (thread, _release)

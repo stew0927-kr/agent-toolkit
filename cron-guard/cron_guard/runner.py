@@ -101,9 +101,12 @@ def execute(
     if isinstance(command, str) and not shell:
         raise ConfigError("문자열 명령은 shell=True로만 실행할 수 있습니다")
 
+    child_env = dict(env) if env is not None else dict(os.environ)
+    child_env.setdefault("PYTHONIOENCODING", "utf-8")
+    child_env.setdefault("PYTHONUTF8", "1")
     kwargs: dict[str, Any] = {
         "cwd": cwd,
-        "env": dict(env) if env is not None else None,
+        "env": child_env,
         "stdin": subprocess.PIPE if stdin_data is not None else subprocess.DEVNULL,
         "stdout": subprocess.PIPE,
         "stderr": subprocess.PIPE,

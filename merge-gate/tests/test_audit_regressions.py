@@ -305,7 +305,8 @@ class IsolationHookTests(GitRepoTestCase):
         self.write(
             "child.py",
             "import subprocess, sys\n"
-            f"code = \"open({str(target)!r}, 'w').write('x')\"\n"
+            f"target_path = {str(target)!r}\n"
+            "code = f'open({target_path!r}, \"w\").write(\"x\")'\n"
             "proc = subprocess.run([sys.executable, '-c', code], capture_output=True)\n"
             "print('child rc', proc.returncode)\n"
             "print('Ran 1 test in 0.01s')\n",
@@ -317,7 +318,10 @@ class IsolationHookTests(GitRepoTestCase):
     def test_non_python_child_is_reported_as_scope_note(self):
         self.write(
             "shell_probe.py",
-            "import subprocess\nsubprocess.run(['true'])\nprint('Ran 1 test in 0.01s')\n",
+            "import os, subprocess\n"
+            "cmd = ['cmd', '/c', 'exit', '0'] if os.name == 'nt' else ['true']\n"
+            "subprocess.run(cmd)\n"
+            "print('Ran 1 test in 0.01s')\n",
         )
         result = run_isolated(self.repo, f'"{sys.executable}" shell_probe.py')
         # Ordinary tools are outside the hook: visible, but not a state failure.
@@ -331,8 +335,9 @@ class IsolationHookTests(GitRepoTestCase):
         self.write(
             "os_probe.py",
             "import os\n"
+            f"target_path = {str(target)!r}\n"
             "try:\n"
-            f"    os.system('printf x > {target}')\n"
+            "    os.system(f'echo x > \"{target_path}\"')\n"
             "    print('os.system ALLOWED')\n"
             "except PermissionError:\n"
             "    print('os.system blocked')\n"

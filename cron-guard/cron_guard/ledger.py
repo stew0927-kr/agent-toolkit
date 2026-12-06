@@ -26,6 +26,35 @@ from .errors import (
 )
 from .timeutil import iso, parse_ts, sha256_bytes, tail_text, utcnow
 
+def _is_pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if os.name == "nt":  # pragma: no cover - Windows 전용
+        import ctypes
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        SYNCHRONIZE = 0x00100000
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, False, pid)
+        if not handle:
+            return ctypes.GetLastError() == 5  # ERROR_ACCESS_DENIED -> alive
+        try:
+            exit_code = ctypes.c_ulong()
+            if kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code)):
+                return exit_code.value == 259  # STILL_ACTIVE
+            return True
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
 T = TypeVar("T")
 
 SCHEMA_VERSION = "1"
@@ -821,7 +850,17 @@ class Ledger:
                     (cutoff, job_id),
                 ).fetchall()
             reclaimed: list[dict[str, Any]] = []
+            local_host = socket.gethostname()
             for row in rows:
+                row_host = row["host"] if "host" in row.keys() else None
+                row_pid = row["pid"] if "pid" in row.keys() else None
+                if (
+                    row_pid is not None
+                    and int(row_pid) > 0
+                    and (not row_host or row_host == local_host)
+                    and _is_pid_alive(int(row_pid))
+                ):
+                    continue
                 message = (
                     f"orphaned: running 상태로 {max_age_sec}초 이상 남아 있어 회수함 "
                     "(프로세스 중단으로 추정)"
@@ -1146,7 +1185,7 @@ class Ledger:
             return conn.execute(
                 "UPDATE outbox SET status = 'sent', sent_at = ?, http_status = ?, "
                 "last_error = NULL, claimed_at = NULL "
-                "WHERE id = ? AND status IN ('sending','pending','failed')",
+                "WHERE id = ? AND status = 'sending'",
                 (stamp, http_status, outbox_id),
             ).rowcount
 

@@ -547,11 +547,22 @@ def _rm_rule(command: str) -> str | None:
         force = ("f" in flags) or ("--force" in longs)
         targets = [a for a in args if not a.startswith("-")]
         if recursive and force:
-            for target in targets:
-                if target in ("/", "/*", "~", "~/", "~/*", "$HOME", "$HOME/", "/usr", "/etc", "/var", "/home", "/bin", "/boot", "/System"):
+            for raw_target in targets:
+                norm = raw_target.replace("\\", "/").rstrip("/") or "/"
+                low_norm = norm.lower()
+                if norm in ("/", "/*", "~", "~/*", "$HOME", "${HOME}", "${HOME}/*", "/usr", "/etc", "/var", "/home", "/bin", "/boot", "/System"):
+                    return "rm-root"
+                if re.fullmatch(r"[a-z]:(?:/\*?)?|%userprofile%(?:/\*)?|%systemroot%(?:/\*)?|%windir%(?:/\*)?", low_norm):
                     return "rm-root"
             if any(t in ("*", ".*", "./*") for t in targets):
                 return "rm-glob"
+    # PowerShell / cmd destructive root/recursive deletion
+    if re.search(r"\bRemove-Item\b[^\n]*(?:-r\b|-Recurse\b)", command, re.IGNORECASE):
+        if re.search(r"(?:^|\s)(?:[a-zA-Z]:[/\\]?|~|%USERPROFILE%|/(?:etc|usr|var|home|bin|boot)?)\b", command, re.IGNORECASE):
+            return "rm-root"
+    if re.search(r"\b(?:del|erase|rmdir|rd)\b[^\n]*(?:/s\b|/q\b)", command, re.IGNORECASE):
+        if re.search(r"(?:^|\s)(?:[a-zA-Z]:[/\\]?|%USERPROFILE%|\*)", command, re.IGNORECASE):
+            return "rm-root"
     return None
 
 
@@ -588,8 +599,14 @@ def _sql_rules(command: str) -> list[tuple[str, str, str]]:
 
 def _readonly_deny(command: str, allowlist: Iterable[str]) -> str | None:
     """allowlist 모드 — 읽기 전용이 아니면 이유 문자열."""
+    if re.search(r"\$\(|`[^`]+`", command):
+        return "명령 치환($(…) 또는 백틱)은 읽기 전용 프로필에서 허용되지 않습니다"
+    if re.search(r"\b(?:awk|gawk|mawk|nawk)\b[^\n]*\bsystem\s*\(", command, re.IGNORECASE):
+        return "awk system() 호출은 읽기 전용 프로필에서 허용되지 않습니다"
+    if re.search(r"\bsed\b[^\n]*(?:\s-i\b|[/;#]w\s)", command):
+        return "sed 파일 쓰기/치환은 읽기 전용 프로필에서 허용되지 않습니다"
     # `ls 1>/tmp/x`처럼 fd 번호가 앞에 붙은 리다이렉트도 파일 쓰기다.
-    if re.search(r"(?:^|[^&>])(?:\d)?>{1,2}(?!\s*/dev/null)|&>{1,2}(?!\s*/dev/null)", command):
+    if re.search(r"(?:^|[^&>])(?:\d)?>{1,2}(?!\s*(?:/dev/null\b|NUL\b))|&>{1,2}(?!\s*(?:/dev/null\b|NUL\b))", command, re.IGNORECASE):
         return "출력을 파일로 쓰는 리다이렉트가 있습니다 (읽기 전용 프로필)"
     write = WRITE_EXPRESSIONS.search(command)
     if write:
@@ -616,7 +633,7 @@ def _readonly_deny(command: str, allowlist: Iterable[str]) -> str | None:
 #: 가드 배선·정책 파일. 이 파일을 지우면 이 도구 자체가 사라진다.
 _HOOK_PATH = re.compile(r"\.claude[/\\](?:settings(?:\.local)?\.json|agent-hooks\.json|hooks[/\\])", re.IGNORECASE)
 _WRITEY = re.compile(
-    r">|\brm\b|\bmv\b|\bcp\b|\btee\b|\bsed\s+-i\b|\bchmod\b|\btruncate\b|\bopen\s*\(|json\.dump|write_text|System\.IO",
+    r">|\brm\b|\bmv\b|\bcp\b|\btee\b|\bsed\s+-i\b|\bchmod\b|\btruncate\b|\bopen\s*\(|json\.dump|write_text|System\.IO|\bSet-Content\b|\bOut-File\b|\bAdd-Content\b|\bRemove-Item\b|\bdel\b|\brd\b",
     re.IGNORECASE,
 )
 

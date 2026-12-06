@@ -11,7 +11,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta
 from typing import Optional, Sequence
 
-FIELD_RANGES = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 6))
+FIELD_RANGES = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
 FIELD_NAMES = ("minute", "hour", "day-of-month", "month", "day-of-week")
 _MONTH_NAMES = {
     name: index
@@ -59,7 +59,7 @@ def _parse_field(text: str, low: int, high: int, names: Optional[dict[str, int]]
             end = _value(right, low, high, names or {})
         else:
             single = _value(part, low, high, names or {})
-            start, end = (low, high) if step != 1 else (single, single)
+            start, end = (single, high) if step != 1 else (single, single)
         if start > end:
             raise ValueError(f"범위의 시작이 끝보다 큽니다: {part!r}")
         values.update(range(start, end + 1, step))

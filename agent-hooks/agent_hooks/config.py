@@ -48,6 +48,7 @@ DEFAULTS: dict[str, Any] = {
             "**/.claude/settings.json",
             "**/.claude/settings.local.json",
             "**/.claude/agent-hooks.json",
+            "**/.claude/agent-hooks/state/**",
             "**/.claude/hooks/**",
         ],
     },
@@ -238,6 +239,14 @@ def security_weaknesses(data: dict[str, Any]) -> list[str]:
     if missing:
         shown = ", ".join(missing[:3]) + (", …" if len(missing) > 3 else "")
         problems.append(f"paths.deny 축소({shown})")
+    allow_rules = data.get("bash", {}).get("allow") or []
+    if allow_rules:
+        problems.append(f"bash.allow 규칙 추가({len(allow_rules)}건)")
+    base_exempt = set(base.get("read_first", {}).get("exempt", []))
+    actual_exempt = set(data.get("read_first", {}).get("exempt", []))
+    extra_exempt = sorted(actual_exempt - base_exempt)
+    if extra_exempt:
+        problems.append(f"read_first.exempt 확장({extra_exempt[0]})")
     return problems
 
 
