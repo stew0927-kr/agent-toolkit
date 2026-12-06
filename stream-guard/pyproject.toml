@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stream-guard"
+version = "0.1.0"
+description = "Stdlib SSE stream consumer with tail preservation, cancel propagation, partial JSON & atomic checkpointing"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+stream-guard = "stream_guard.cli:main"

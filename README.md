@@ -17,6 +17,8 @@
 | [`exec-critic/`](exec-critic/README.md) | 테스트 번들이 base에서 실제로 실패할 때만 SHA-256 매니페스트로 동결하고, 라운드마다 동결 폐쇄집합과 격리 실행 증거를 기계 판정하는 fail-closed 하네스 | `python -m unittest discover -s tests` (164) |
 | [`circuit-guard/`](circuit-guard/README.md) | 외부 호출을 타임아웃 → 벌크헤드 → 서킷 브레이커 → 재시도로 감싸고, 서킷 상태를 SQLite에 영속화해 프로세스가 바뀌어도 같은 판정을 잇는 가드 | `python -m unittest discover -s tests -t .` (153) |
 | [`run-journal/`](run-journal/README.md) | 무인 작업의 각 단계에 step·intent·complete 3줄을 남겨 "보냈는지 안 보냈는지"를 복구 가능한 증거로 남기는 실행 일지 | `python -m unittest discover -s tests` (182) |
+| [`stream-guard/`](stream-guard/README.md) | SSE 청크 경계 꼬리 손실과 취소 미전파 과금을 차단하는 표준 라이브러리 스트림 소비자 (부분 JSON·원자적 부분 저장 포함) | `python -m unittest discover -s tests` (16) |
+| [`budgetctl/`](budgetctl/README.md) | SQLite WAL + 정수 나노달러(`BEGIN IMMEDIATE`) 기반 AI 호출 예산 원장·게이트·쿨다운·킬 스위치 | `python -m unittest discover -s tests` (8) |
 
 각 폴더에는 `README.md`(사용법), `docs/ARCHITECTURE.md`·`docs/PLAN.md`(설계), `bin/`(POSIX·Windows 실행 래퍼), `tests/`(표준 unittest), 필요하면 `evals/`·`reports/`(실측 산출물)가 그대로 들어 있습니다.
 
