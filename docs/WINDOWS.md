@@ -1,0 +1,44 @@
+# Windows 호환성 (2026-12-05 CI 실패 수정 기록)
+
+첫 GitHub Actions 실행 `47494080597`에서 `ubuntu-latest` 8개 도구는 모두 통과했고,
+`windows-latest`에서 `circuit-guard`만 빼고 7개가 실패했다. 여기에는 그때의 원인과
+수정 내용을 남긴다. 같은 문제가 다시 들어오지 않도록 도구 코드는 이 문서의 계약을
+지킨다.
+
+## 공통 뿌리
+
+1. **CRLF 체크아웃** — Windows 기본 `core.autocrlf=true`가 텍스트 파일을 CRLF로
+   체크아웃한다. 바이트 SHA-256을 계약으로 쓰는 동결 코퍼스(`FROZEN.json`,
+   `corpus.sha256`)와 패치(diff) 적용이 전부 어긋났다.
+   → 루트 `.gitattributes`의 `* text=auto eol=lf`로 고정하고, 도구가 파일을 쓸 때도
+   `newline="\n"`을 명시한다.
+2. **파이프 인코딩** — `print()`로 나가는 한글이 cp1252 파이프에서
+   `UnicodeEncodeError`로 프로세스를 죽였다(훅은 exit 1, CLI는 traceback).
+   → 각 CLI/훅 진입점에서 `sys.stdin/stdout/stderr.reconfigure(encoding="utf-8",
+   errors="replace")`를 호출한다. (circuit-guard가 이미 쓰던 방식과 같다.)
+
+## 도구별
+
+| 도구 | 실패 | 원인 | 수정 |
+| --- | --- | --- | --- |
+| `agent-hooks` (17) | 훅 프로세스가 exit 1, `decision=None`, doctor `probe-block` FAIL, simulate 3/4 실패 | 훅 진입점이 한글 deny JSON을 cp1252 파이프에 `print`하다 `UnicodeEncodeError` | 생성되는 훅 진입점 템플릿과 CLI가 UTF-8로 스트림 재설정 |
+| | `test_concurrent_record_read` `PermissionError: ...json.lock` | Windows는 **다른 스레드가 연** 락 파일에 `O_CREAT|O_EXCL`을 걸면 `EEXIST`가 아니라 `EACCES`를 준다 | `file_lock`: 락 파일이 존재하는 `PermissionError`는 경합으로 보고 재시도, 없으면 실제 오류로 올림 |
+| | doctor `entrypoint` WARN | 템플릿이 경로를 `repr()`로 심어 Windows에서는 `C:\\...`로 적히는데 원문 비교 | `entrypoint_names_toolkit()`으로 `repr` 표기 후보를 함께 대조 |
+| | `/tmp/p`, `C:/` 소문자, `state_file` `/` 구분자 등 7건 | POSIX 표기를 전제한 테스트 단언 | `os.path.join`/`os.path.abspath`/`casefold=False`/`os.path.basename`로 플랫폼 중립화 |
+| `exec-critic` (46) | `AssertionError: pass_fds not supported on Windows` | `subprocess`는 Windows에서 `pass_fds`를 지원하지 않는데 nonce 전달이 fd 상속을 씀 | `os.pipe()`의 읽기 핸들을 `os.set_inheritable(True)`로 켜고 `close_fds=False`로 상속. POSIX는 기존 `pass_fds` 유지 |
+| | 동결 코퍼스 불일치, `audit` exit 8 | CRLF | `.gitattributes` + selftest 픽스처 `newline="\n"` |
+| `output-guard` (2) | `FROZEN 불일치` 34케이스 | CRLF | `.gitattributes` |
+| `py-codegraph` (4) | `ModuleNotFoundError: No module named 'resource'` | `scripts/bench.py`가 POSIX 전용 모듈을 최상위에서 import | `resource`를 try/except로 감싸고 Windows는 `psapi.GetProcessMemoryInfo`로 RSS, 실패하면 `None` |
+| | `a\b.py` 스캔 테스트 | NTFS는 파일 이름에 역슬래시를 허용하지 않아 같은 테스트를 만들 수 없음 | 이름 조합 단계(`_join_rel`) 검증은 전 플랫폼에서, 파일시스템 테스트는 POSIX에서만(사유 명시 skip) |
+| | `--deep` mtime 테스트 | 테스트가 텍스트 모드로 써서 CRLF → 크기 1바이트 증가 | `wb`로 씀 |
+| `cron-guard` (3) | `tz().utcoffset(None) == 0` 실패(+9h) | Windows에는 IANA DB가 없어 `ZoneInfo("UTC")`가 실패하고 조용히 KST로 폴백 | UTC 계열·DST 없는 시간대 고정 오프셋 표, 그 밖에는 경고 후 KST |
+| | `data/cron-guard.db` 경로, 5001 vs 5002바이트 | POSIX 표기·CRLF | `os.path.join`, 자식이 `sys.stdout.buffer`로 정확한 바이트를 쓰게 수정 |
+| `merge-gate` (5) | `--help` exit 1, `eval` exit 10 | 한글 도움말 출력 크래시 + CRLF로 평가 케이스 의미가 바뀜(동결 검증도 실패) | CLI UTF-8, `.gitattributes` |
+| | in-place `getcwd` 비교 | 임시 경로가 8.3 단축명(`RUNNER~1`)으로 돌아옴 | 양쪽을 `os.path.realpath`로 비교 |
+| `run-journal` (3) | `Can't get local object ...<locals>.worker` + `EOFError` | Windows는 spawn만 있어 pickle 가능한 모듈 수준 타깃이 필요 | 테스트 워커를 모듈 수준 함수로 이동 |
+
+## 손대지 않은 것
+
+- 기능을 끄거나 테스트를 지워서 통과시키지 않았다. skip은 OS가 표현할 수 없는 경우
+  (NTFS 파일명) 하나뿐이며 사유를 테스트에 적었다.
+- `circuit-guard`는 이미 Windows에서 통과했고 변경하지 않았다.

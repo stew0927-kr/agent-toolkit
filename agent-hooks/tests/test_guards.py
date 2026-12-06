@@ -92,7 +92,7 @@ class ExtractionCase(unittest.TestCase):
         self.assertIsNone(edit_content({"tool_input": {}}))
 
     def test_fs_path_relative(self):
-        self.assertEqual(fs_path("a/b.py", "/tmp/x"), "/tmp/x/a/b.py")
+        self.assertEqual(fs_path("a/b.py", "/tmp/x"), os.path.normpath(os.path.join("/tmp/x", "a/b.py")))
 
     def test_fs_path_windows_on_posix(self):
         if os.name != "nt":

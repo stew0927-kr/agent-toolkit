@@ -9,10 +9,18 @@ from agent_hooks.globs import any_match, match_glob, normalize_path
 
 class NormalizeCase(unittest.TestCase):
     def test_windows_backslashes(self):
-        self.assertEqual(normalize_path(r"C:\work\proj\src\app.py"), "C:/work/proj/src/app.py")
+        # 구분자 변환만 보는 테스트다. Windows 기본값은 대소문자도 접지만(casefold)
+        # 그건 test_windows_casefold가 따로 본다.
+        self.assertEqual(
+            normalize_path(r"C:\work\proj\src\app.py", casefold=False),
+            "C:/work/proj/src/app.py",
+        )
 
     def test_windows_dotdot(self):
-        self.assertEqual(normalize_path(r"C:\work\proj\..\proj\.\a.py"), "C:/work/proj/a.py")
+        self.assertEqual(
+            normalize_path(r"C:\work\proj\..\proj\.\a.py", casefold=False),
+            "C:/work/proj/a.py",
+        )
 
     def test_windows_casefold(self):
         self.assertEqual(normalize_path(r"C:\Work\App.PY", casefold=True), "c:/work/app.py")
@@ -31,13 +39,15 @@ class NormalizeCase(unittest.TestCase):
         self.assertEqual(normalize_path("/a//b/./c/../d"), "/a/b/d")
 
     def test_tilde_expands(self):
-        self.assertTrue(normalize_path("~/x").startswith("/"))
+        # 홈이 어디든(POSIX /, Windows C:/...) 절대 경로가 되어야 한다.
+        normalized = normalize_path("~/x", casefold=False)
+        self.assertRegex(normalized, r"^(/|[A-Za-z]:/)")
 
     def test_unc(self):
         self.assertEqual(normalize_path(r"\\server\share\dir\a.py"), "//server/share/dir/a.py")
 
     def test_drive_root(self):
-        self.assertEqual(normalize_path("C:/"), "C:/")
+        self.assertEqual(normalize_path("C:/", casefold=False), "C:/")
 
 
 class MatchCase(unittest.TestCase):

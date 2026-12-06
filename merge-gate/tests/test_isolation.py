@@ -118,7 +118,8 @@ class InPlaceTests(GitRepoTestCase):
         result = run_in_place(self.repo, f'"{sys.executable}" -c "import os; print(os.getcwd())"')
         self.assertEqual(result.returncode, 0)
         self.assertTrue(result.in_place)
-        self.assertEqual(result.stdout_tail.strip(), str(self.repo))
+        # Windows는 임시 경로를 8.3 단축명으로 돌려줄 수 있어 실제 경로로 비교한다.
+        self.assertEqual(os.path.realpath(result.stdout_tail.strip()), os.path.realpath(str(self.repo)))
 
     def test_in_place_failure(self):
         result = run_in_place(self.repo, f'"{sys.executable}" -c "raise SystemExit(3)"')

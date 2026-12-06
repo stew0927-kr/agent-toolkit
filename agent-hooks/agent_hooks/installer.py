@@ -48,6 +48,17 @@ import json
 import os
 import sys
 
+# Windows 기본 로케일(cp1252 등)에서도 훅 JSON이 UTF-8로 오가게 고정한다.
+# (훅은 파이프로 stdin/stdout을 쓰므로 로케일 인코딩이면 한글에서 죽는다.)
+for _stream in (sys.stdin, sys.stdout, sys.stderr):
+    _reconfigure = getattr(_stream, "reconfigure", None)
+    if _reconfigure is None:
+        continue
+    try:
+        _reconfigure(encoding="utf-8", errors="replace")
+    except (ValueError, OSError):
+        pass
+
 TOOLKIT_ROOT = __TOOLKIT_ROOT__
 CONFIG_PATH = __CONFIG_PATH__
 
@@ -105,6 +116,25 @@ def build_hook_groups(python: str) -> dict[str, list[dict[str, Any]]]:
             group = {"matcher": spec.matcher, "hooks": [handler]}
         groups.setdefault(spec.event, []).append(group)
     return groups
+
+
+def entrypoint_names_toolkit(text: str, toolkit: str) -> bool:
+    """진입점 소스에 적힌 TOOLKIT_ROOT가 설정값과 같은 경로인지 본다.
+
+    템플릿은 경로를 ``repr()``로 심으므로 Windows에서는 역슬래시가 이중으로
+    적힌다(`'C:\\\\work'`). 원문 그대로 비교하면 항상 어긋나므로 표기 후보를
+    함께 대조한다.
+    """
+    if not toolkit:
+        return True
+    candidates = {
+        repr(toolkit),
+        repr(str(Path(toolkit))),
+        repr(str(Path(toolkit).resolve())),
+        toolkit,
+        toolkit.replace("\\", "/"),
+    }
+    return any(candidate in text for candidate in candidates)
 
 
 def is_our_handler(handler: Any) -> bool:
@@ -634,7 +664,7 @@ def doctor(target: str | os.PathLike[str]) -> list[Check]:
         text = epath.read_text(encoding="utf-8", errors="replace")
         if MARKER not in str(epath):
             checks.append(Check("entrypoint", FAIL, "진입점 파일명이 예상과 다릅니다."))
-        elif config is not None and str(config.get("toolkit_root") or "") not in text:
+        elif config is not None and not entrypoint_names_toolkit(text, str(config.get("toolkit_root") or "")):
             checks.append(Check("entrypoint", WARN, "진입점의 TOOLKIT_ROOT가 설정과 다릅니다. install을 다시 실행하세요."))
         else:
             executable = os.name == "nt" or bool(epath.stat().st_mode & stat.S_IXUSR)

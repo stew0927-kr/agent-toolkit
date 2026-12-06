@@ -191,10 +191,10 @@ def _emit(verdict, args, meta, options, claims_source=None):
         print(render_table(verdict, meta=meta, report=report,
                            max_issues=int(options.get("max_issues", 200))))
     if getattr(args, "json_path", None):
-        with open(args.json_path, "w", encoding="utf-8") as fh:
+        with open(args.json_path, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(dumps(report))
     if getattr(args, "markdown", None):
-        with open(args.markdown, "w", encoding="utf-8") as fh:
+        with open(args.markdown, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(render_markdown(verdict, meta=meta, report=report))
     return verdict.exit_code
 
@@ -342,7 +342,7 @@ def _cmd_schema_audit(args) -> int:
         payload = {"schema": args.schema, **{k: audit[k] for k in ("provider", "enforced", "dropped", "rejected", "dropped_total")},
                    "issues": [i.to_dict() for i in compiled.issues]}
         if getattr(args, "json_path", None):
-            with open(args.json_path, "w", encoding="utf-8") as fh:
+            with open(args.json_path, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write(dumps(payload))
         if getattr(args, "output_format", None) == "json":
             print(dumps(payload))
@@ -359,7 +359,7 @@ def _cmd_explain(args) -> int:
     text = (f"{info['code']} [{info['stage']}/{info['severity']}] {info['title']}\n"
             f"  왜: {info['why']}\n  처방: {info['fix']}")
     if args.json_path:
-        with open(args.json_path, "w", encoding="utf-8") as fh:
+        with open(args.json_path, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(dumps(info))
     print(text)
     return 0
@@ -371,12 +371,18 @@ def _cmd_selftest(args) -> int:
     report = run_corpus(args.evals, args.frozen, verbose=args.verbose)
     print(report["summary_text"])
     if args.json_path:
-        with open(args.json_path, "w", encoding="utf-8") as fh:
+        with open(args.json_path, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(dumps(report["report"]))
     return 0 if report["ok"] else 10
 
 
 def main(argv=None) -> int:
+    # Windows 기본 파이프 인코딩(cp1252 등)에서 한글 리포트가 죽지 않게 한다.
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+        except (AttributeError, ValueError):
+            pass
     parser = build_parser()
     try:
         args = parser.parse_args(argv)

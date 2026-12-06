@@ -45,7 +45,7 @@ class BuildCase(unittest.TestCase):
         self.assertEqual(data["profile"], "strict-dev")
         self.assertEqual(data["edits"], "allow")
         self.assertTrue(data["read_first"]["enabled"])
-        self.assertEqual(data["project_root"], "/tmp/p")
+        self.assertEqual(data["project_root"], os.path.abspath("/tmp/p"))
 
     def test_readonly_eval_overrides(self):
         data = build("readonly-eval")
@@ -112,7 +112,10 @@ class ConfigCase(unittest.TestCase):
 
     def test_resolve_relative(self):
         cfg = Config.default("strict-dev", project_root=str(self.root))
-        self.assertEqual(cfg.resolve("state_dir"), os.path.join(str(self.root), ".claude/agent-hooks/state"))
+        self.assertEqual(
+            cfg.resolve("state_dir"),
+            os.path.join(str(self.root), ".claude", "agent-hooks", "state"),
+        )
 
     def test_resolve_absolute(self):
         cfg = Config.from_dict({"state_dir": "/var/tmp/state"}, project_root=str(self.root))
@@ -170,7 +173,8 @@ class FindCase(unittest.TestCase):
             cfg.write_text("{}", encoding="utf-8")
             deep = Path(tmp) / "a" / "b" / "c"
             deep.mkdir(parents=True)
-            self.assertEqual(find_config(str(deep), env={}), str(cfg))
+            # Windows는 임시 경로가 8.3 단축명(RUNNER~1)로 보일 수 있어 실제 경로로 비교한다.
+            self.assertEqual(os.path.realpath(find_config(str(deep), env={})), os.path.realpath(str(cfg)))
 
     def test_none_found(self):
         with tempfile.TemporaryDirectory() as tmp:

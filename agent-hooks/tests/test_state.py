@@ -28,7 +28,7 @@ class StateFileCase(unittest.TestCase):
         self.assertNotIn(":", name)
 
     def test_missing_session_default(self):
-        self.assertTrue(state_file("/s", None).endswith("/default.json"))
+        self.assertEqual(os.path.basename(state_file("/s", None)), "default.json")
 
     def test_long_session_truncated(self):
         path = state_file("/s", "x" * 300)

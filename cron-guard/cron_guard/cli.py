@@ -632,9 +632,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    for stream in (sys.stdout, sys.stderr):
-        try:  # Windows 콘솔 인코딩에서 이모지·한글 때문에 죽지 않게
-            stream.reconfigure(errors="replace")  # type: ignore[attr-defined]
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:  # Windows 콘솔/파이프 인코딩에서 한글 때문에 죽거나 '?'로 깨지지 않게
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
         except (AttributeError, ValueError):
             pass
 

@@ -16,6 +16,7 @@ import sys
 import traceback
 from . import __version__
 from .config import PROFILES
+from .console import ensure_utf8_io
 from .errors import AgentHooksError, ConfigError, InstallError
 from .installer import (
     doctor,
@@ -245,6 +246,7 @@ def cmd_version(args: argparse.Namespace) -> int:
 # 진입
 # ---------------------------------------------------------------------------
 def main(argv: list[str] | None = None) -> int:
+    ensure_utf8_io()
     parser = build_parser()
     try:
         args = parser.parse_args(argv)

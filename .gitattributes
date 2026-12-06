@@ -1,0 +1,27 @@
+# 체크아웃 줄바꿈을 LF로 고정한다.
+#
+# 이 저장소의 여러 도구는 파일 바이트 SHA-256을 계약으로 쓴다
+# (output-guard/evals/FROZEN.json, py-codegraph/evals/corpus.sha256,
+# exec-critic/evals/FROZEN.json, merge-gate/evals/FROZEN.json). Windows 기본
+# core.autocrlf=true로 체크아웃하면 같은 커밋이 CRLF가 되어 해시가 전부 어긋나고,
+# 패치(diff) 적용도 실패한다. 저장소·작업 트리 모두 LF로 맞춘다.
+* text=auto eol=lf
+
+# 실행 스크립트는 Windows에서 CRLF가 관례다(해시 대상이 아니다).
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 바이너리는 변환하지 않는다.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.db binary
+*.sqlite binary
+*.sqlite3 binary
+*.pyc binary
+*.so binary
+*.dll binary

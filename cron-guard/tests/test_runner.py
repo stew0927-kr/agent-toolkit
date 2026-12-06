@@ -99,7 +99,8 @@ class RunnerTests(unittest.TestCase):
         outcome = run_wrapped(
             self.ledger,
             "job-a",
-            py("print('A' * 5000)"),
+            # 바이트 계약을 보는 테스트다. 텍스트 print는 Windows에서 줄바꿈이 CRLF 2바이트가 된다.
+            py("import sys; sys.stdout.buffer.write(b'A' * 5000 + b'\\n')"),
             stdout_tail_bytes=100,
             now=parse_ts(T0),
         )

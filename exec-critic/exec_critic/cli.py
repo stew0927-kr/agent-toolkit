@@ -126,6 +126,12 @@ def _print_error(exc, options, command):
 
 
 def main(argv=None):
+    # Windows 기본 파이프 인코딩(cp1252 등)에서 한글 리포트가 죽지 않게 한다.
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+        except (AttributeError, ValueError):
+            pass
     argv = list(sys.argv[1:] if argv is None else argv)
     parser = build_parser()
     args = parser.parse_args(argv)

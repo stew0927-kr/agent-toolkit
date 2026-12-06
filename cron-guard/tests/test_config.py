@@ -31,7 +31,7 @@ class ConfigTests(unittest.TestCase):
         config = load_config()
         self.assertEqual(config.default_grace_sec, 300)
         self.assertEqual(config.display_tz, "Asia/Seoul")
-        self.assertTrue(config.db_path.endswith("data/cron-guard.db"))
+        self.assertTrue(config.db_path.endswith(os.path.join("data", "cron-guard.db")))
         self.assertIsNone(config.source_path)
         self.assertEqual(config.policy().failure_threshold, 3)
 

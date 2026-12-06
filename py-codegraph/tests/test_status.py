@@ -85,8 +85,10 @@ class TestStatus(unittest.TestCase):
         with support.project({"a.py": "x = 1\n"}) as root:
             path = os.path.join(root, "a.py")
             stat = os.stat(path)
-            with open(path, "w", encoding="utf-8") as handle:
-                handle.write("y = 2\n")
+            # 바이트를 그대로 써야 한다. 텍스트 모드는 Windows에서 CRLF가 되어
+            # 크기가 1바이트 커지고, mtime만 같다고 해도 shallow가 change로 판정한다.
+            with open(path, "wb") as handle:
+                handle.write(b"y = 2\n")
             os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
             shallow = run_status(root)
             deep = run_status(root, deep=True)

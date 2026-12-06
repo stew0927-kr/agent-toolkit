@@ -6,11 +6,40 @@
 from __future__ import annotations
 
 import hashlib
+import warnings
 from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Any, Optional, Union
 
 KST = timezone(timedelta(hours=9), "KST")
+
+# Windows에는 IANA 시간대 DB가 없다. `tzdata` 패키지를 깔 수 없는 환경(표준 라이브러리만
+# 쓰는 이 툴의 기본 설치)에서는 ZoneInfo 생성이 실패하므로, DST가 없는 시간대만
+# 고정 오프셋으로 정확히 대신한다. DST가 있는 시간대는 zoneinfo/tzdata 없이는
+# 정확할 수 없으므로 아래 _FIXED_OFFSETS에 넣지 않는다.
+_UTC_NAMES = {"utc", "etc/utc", "uct", "universal", "z", "gmt", "etc/gmt", "gmt0"}
+_FIXED_OFFSETS = {
+    "asia/seoul": 9,
+    "asia/tokyo": 9,
+    "asia/taipei": 8,
+    "asia/shanghai": 8,
+    "asia/hong_kong": 8,
+    "asia/singapore": 8,
+    "asia/manila": 8,
+    "asia/kuala_lumpur": 8,
+    "asia/bangkok": 7,
+    "asia/jakarta": 7,
+    "asia/ho_chi_minh": 7,
+    "asia/kolkata": 5.5,
+    "asia/calcutta": 5.5,
+    "asia/dhaka": 6,
+    "asia/dubai": 4,
+    "asia/riyadh": 3,
+    "asia/tehran": 3.5,
+    "asia/karachi": 5,
+    "asia/kathmandu": 5.75,
+    "australia/perth": 8,
+}
 
 TimestampLike = Union[datetime, str, None]
 
@@ -49,15 +78,33 @@ def parse_ts(value: TimestampLike, default_tz: Optional[tzinfo] = None) -> Optio
 
 
 def resolve_tz(name: Optional[str]) -> tzinfo:
-    """IANA 이름을 tzinfo로. tzdata가 없으면 KST 고정 오프셋으로 폴백."""
+    """IANA 이름을 tzinfo로 바꾼다.
+
+    Windows에는 IANA DB가 없어 ZoneInfo가 실패할 수 있다. 그때는
+    1) UTC 계열이면 UTC, 2) DST가 없는 시간대면 고정 오프셋,
+    3) 그 밖에는 KST로 폴백하며 한 번 경고한다(조용한 오폭 방지).
+    """
     if not name:
         return KST
+    key = str(name).strip()
+    if key.lower() in _UTC_NAMES:
+        return timezone.utc
     try:
         from zoneinfo import ZoneInfo  # noqa: PLC0415 - 3.9+ 표준
 
-        return ZoneInfo(name)
+        return ZoneInfo(key)
     except Exception:  # ZoneInfoNotFoundError, 잘못된 이름, Windows tzdata 부재
-        return KST
+        pass
+    hours = _FIXED_OFFSETS.get(key.lower())
+    if hours is not None:
+        return timezone(timedelta(hours=hours), key)
+    warnings.warn(
+        f"시간대 {key!r}를 이 환경에서 해석할 수 없어 KST(+09:00)로 표시합니다. "
+        "정확한 표시가 필요하면 `pip install tzdata` 또는 `display_tz` 변경이 필요합니다.",
+        RuntimeWarning,
+        stacklevel=2,
+    )
+    return KST
 
 
 def display(value: TimestampLike, tz: Optional[tzinfo] = None, *, default: str = "-") -> str:

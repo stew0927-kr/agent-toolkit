@@ -130,6 +130,12 @@ def _root_and_db(args) -> tuple[str, str]:
 
 def main(argv=None) -> int:
     """Run the CLI and return a process exit code."""
+    # Windows 기본 파이프 인코딩(cp1252 등)에서 한글 출력이 죽지 않게 한다.
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+        except (AttributeError, ValueError):
+            pass
     if sys.version_info < MIN_PYTHON:
         sys.stderr.write("py-codegraph: E_PY_VERSION: Python 3.10+ required\n")
         return 5

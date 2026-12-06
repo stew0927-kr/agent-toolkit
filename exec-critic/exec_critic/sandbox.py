@@ -291,6 +291,10 @@ def nonce_delivery(nonce, mode=None):
     if os.name == "nt":  # pragma: no cover - Windows
         import msvcrt
 
+        # Windows의 파이프 핸들은 기본적으로 비상속(PEP 446)이다. 자식이 쓸
+        # 수 있게 상속 플래그를 켜고, 프로세스 생성은 close_fds=False로 한다
+        # (proc.run이 pass_fds가 있으면 그렇게 넘긴다).
+        os.set_inheritable(read_fd, True)
         handle = str(msvcrt.get_osfhandle(read_fd))
     return {"source": "handle", "read_fd": read_fd, "write_fd": write_fd,
             "nonce": nonce, "argv": ["--ec-nonce-handle", "${NONCE_HANDLE}"],

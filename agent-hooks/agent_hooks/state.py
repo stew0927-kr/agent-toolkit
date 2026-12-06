@@ -36,7 +36,12 @@ def state_file(state_dir: str | os.PathLike[str], session_id: str | None, suffix
 
 @contextmanager
 def file_lock(target: str | os.PathLike[str], timeout: float = 2.0, stale: float = 10.0) -> Iterator[None]:
-    """`<target>.lock`을 O_CREAT|O_EXCL로 잡는다. 오래된 락은 stale로 보고 제거."""
+    """`<target>.lock`을 O_CREAT|O_EXCL로 잡는다. 오래된 락은 stale로 보고 제거.
+
+    Windows에서는 이미 다른 프로세스가 연 락 파일에 O_EXCL을 걸면 EEXIST가 아니라
+    EACCES(PermissionError)가 온다. 그래서 락 파일이 존재하는 PermissionError는
+    "누가 잡고 있음"으로 보고 재시도한다.
+    """
     lock_path = str(target) + ".lock"
     os.makedirs(os.path.dirname(lock_path) or ".", exist_ok=True)
     deadline = time.monotonic() + max(0.0, timeout)
@@ -45,7 +50,11 @@ def file_lock(target: str | os.PathLike[str], timeout: float = 2.0, stale: float
         try:
             fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             break
-        except FileExistsError:
+        except OSError as exc:
+            contended = isinstance(exc, FileExistsError) or (
+                isinstance(exc, PermissionError) and os.path.exists(lock_path))
+            if not contended:
+                raise StateError(f"상태 락 파일을 만들 수 없습니다: {lock_path} ({exc})") from exc
             try:
                 age = time.time() - os.path.getmtime(lock_path)
                 if age > stale:
@@ -56,8 +65,6 @@ def file_lock(target: str | os.PathLike[str], timeout: float = 2.0, stale: float
             if time.monotonic() > deadline:
                 raise StateError(f"상태 락을 잡지 못했습니다(다른 훅이 오래 실행 중?): {lock_path}")
             time.sleep(0.005)
-        except OSError as exc:
-            raise StateError(f"상태 락 파일을 만들 수 없습니다: {lock_path} ({exc})") from exc
     try:
         if fd is not None:
             try:
@@ -172,7 +179,7 @@ class SessionState:
         payload = json.dumps(self.data, ensure_ascii=False, separators=(",", ":"))
         fd, tmp = tempfile.mkstemp(prefix="." + p.name + ".", suffix=".tmp", dir=str(p.parent))
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write(payload)
                 fh.flush()
                 os.fsync(fh.fileno())

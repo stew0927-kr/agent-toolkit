@@ -34,6 +34,32 @@ def take_over(path: str, queue) -> None:
         journal.close()
 
 
+def two_runs_worker(path: str, run_id: str, queue) -> None:
+    """자식 프로세스 하나가 런 하나를 끝까지 진행한다(T126).
+
+    Windows는 spawn으로 띄우므로 타깃이 pickle 가능한 모듈 수준이어야 한다.
+    """
+    journal = _open(path)
+    try:
+        journal.start_run(run_id, planned_steps=["a", "b"])
+        for step in ("a", "b"):
+            token = journal.claim_step(run_id, step, key=f"k-{step}",
+                                       pure=True).lease.token
+            journal.complete(run_id, step, token=token)
+        queue.put(journal.get_run(run_id).run.state)
+    finally:
+        journal.close()
+
+
+def sweep_worker(path: str, queue) -> None:
+    """자식 프로세스 하나가 타임아웃 스윕을 실행한다(T127)."""
+    journal = _open(path, BASE_WALL + 20)
+    try:
+        queue.put(journal.sweep(policy="timeout", stuck_after_s=None).timed_out)
+    finally:
+        journal.close()
+
+
 def beat(path: str, token: str, count: int, queue) -> None:
     journal = _open(path)
     ok = 0
@@ -153,20 +179,8 @@ class MultiProcessTests(Base):
 
     def test_t126_two_runs_in_two_processes(self) -> None:
         queue = mp.Queue()
-
-        def worker(run_id: str) -> None:
-            journal = _open(self.path)
-            try:
-                journal.start_run(run_id, planned_steps=["a", "b"])
-                for step in ("a", "b"):
-                    token = journal.claim_step(run_id, step, key=f"k-{step}",
-                                               pure=True).lease.token
-                    journal.complete(run_id, step, token=token)
-                queue.put(journal.get_run(run_id).run.state)
-            finally:
-                journal.close()
-
-        procs = [mp.Process(target=worker, args=(f"run{i}",)) for i in range(2)]
+        procs = [mp.Process(target=two_runs_worker, args=(self.path, f"run{i}", queue))
+                 for i in range(2)]
         for proc in procs:
             proc.start()
         for proc in procs:
@@ -180,15 +194,8 @@ class MultiProcessTests(Base):
         self.token("a", ttl_s=10)
         self.clock.advance(11)
 
-        def sweep(path: str, queue) -> None:
-            journal = _open(path, BASE_WALL + 20)
-            try:
-                queue.put(journal.sweep(policy="timeout", stuck_after_s=None).timed_out)
-            finally:
-                journal.close()
-
         queue = mp.Queue()
-        procs = [mp.Process(target=sweep, args=(self.path, queue)) for _ in range(2)]
+        procs = [mp.Process(target=sweep_worker, args=(self.path, queue)) for _ in range(2)]
         for proc in procs:
             proc.start()
         for proc in procs:

@@ -14,6 +14,23 @@ from run_journal.store import Store
 from support import Base
 
 
+def _five_writers_worker(path: str, index: int, queue) -> None:
+    """자식 프로세스 하나가 런 60개를 동시에 써 본다(T22).
+
+    Windows spawn은 pickle 가능한 모듈 수준 타깃만 쓸 수 있어 클래스 밖에 둔다.
+    """
+    journal = Journal(path, clock=ManualClock())
+    ok = 0
+    for i in range(60):
+        try:
+            journal.start_run(f"run-{index}-{i}")
+            ok += 1
+        except Exception:  # noqa: BLE001
+            pass
+    journal.close()
+    queue.put(ok)
+
+
 class StoreTests(Base):
     def test_t13_init_creates_wal_anchor_and_permissions(self) -> None:
         mode = self.one("PRAGMA journal_mode")[0]
@@ -117,20 +134,9 @@ class StoreTests(Base):
     def test_t22_five_processes_sixty_writes_each(self) -> None:
         import multiprocessing as mp
 
-        def worker(path: str, index: int, queue) -> None:
-            journal = Journal(path, clock=ManualClock())
-            ok = 0
-            for i in range(60):
-                try:
-                    journal.start_run(f"run-{index}-{i}")
-                    ok += 1
-                except Exception:  # noqa: BLE001
-                    pass
-            journal.close()
-            queue.put(ok)
-
         queue = mp.Queue()
-        procs = [mp.Process(target=worker, args=(self.path, i, queue)) for i in range(5)]
+        procs = [mp.Process(target=_five_writers_worker, args=(self.path, i, queue))
+                 for i in range(5)]
         for proc in procs:
             proc.start()
         for proc in procs:

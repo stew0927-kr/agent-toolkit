@@ -101,11 +101,18 @@ def run(argv, cwd=None, env=None, timeout_s=300, max_output=MAX_CAPTURE_BYTES,
 
     ``shell`` is never used; the child gets its own process group so a timeout
     kills grandchildren too.
+
+    ``pass_fds``는 POSIX 전용 subprocess 옵션이다. Windows에서는 상속 가능한
+    핸들이 ``close_fds=False``로만 자식에게 전달되므로, 값이 있으면 그렇게 넘긴다
+    (호출자가 ``os.set_inheritable``로 상속을 켜 둔 핸들이라는 계약이다).
     """
     started = time.monotonic()
     kwargs = _popen_kwargs()
     if pass_fds:
-        kwargs["pass_fds"] = tuple(pass_fds)
+        if os.name == "posix":
+            kwargs["pass_fds"] = tuple(pass_fds)
+        else:  # pragma: no cover - Windows
+            kwargs["close_fds"] = False
     process = subprocess.Popen(
         list(argv),
         cwd=cwd,

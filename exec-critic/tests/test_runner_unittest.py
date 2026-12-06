@@ -12,29 +12,45 @@ RUNNER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))
                       "exec_critic", "runner", "ec_unittest_runner.py")
 
 
+def _nonce_transport(nonce, use_fd):
+    """비밀 nonce를 자식에게 넘기는 명령 인자와 subprocess 옵션을 만든다.
+
+    POSIX는 상속 파이프 디스크립터를 `--nonce-fd`로, Windows는 상속 가능한
+    핸들을 `--nonce-handle`로 넘긴다(subprocess가 Windows에서 pass_fds를
+    지원하지 않으므로 close_fds=False로 상속시킨다).
+    """
+    if not use_fd:
+        return ["--nonce-path", nonce], (), {}, ()
+    read_fd, write_fd = os.pipe()
+    os.write(write_fd, nonce.encode("ascii"))
+    os.close(write_fd)
+    if os.name == "posix":
+        return ["--nonce-fd", str(read_fd)], (read_fd,), {}, (read_fd,)
+    import msvcrt
+
+    os.set_inheritable(read_fd, True)
+    handle = msvcrt.get_osfhandle(read_fd)
+    return ["--nonce-handle", str(handle)], (), {"close_fds": False}, (read_fd,)
+
+
 def run_runner(work, targets, report_path, nonce="abc123", use_fd=False, extra_path=()):
     argv = [sys.executable, "-B", RUNNER, "--report", report_path]
-    pass_fds = ()
-    if use_fd:
-        read_fd, write_fd = os.pipe()
-        os.write(write_fd, nonce.encode("ascii"))
-        os.close(write_fd)
-        argv += ["--nonce-fd", str(read_fd)]
-        pass_fds = (read_fd,)
-    else:
-        argv += ["--nonce-path", nonce]
+    nonce_argv, pass_fds, options, inherited = _nonce_transport(nonce, use_fd)
+    argv += nonce_argv
     for entry in extra_path:
         argv += ["--path", entry]
     argv += ["--"] + list(targets)
     try:
         result = subprocess.run(argv, cwd=work, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE, pass_fds=pass_fds)
+                                stderr=subprocess.PIPE, pass_fds=pass_fds,
+                                **options)
     finally:
-        for fd in pass_fds:
+        for fd in inherited:
             try:
                 os.close(fd)
             except OSError:
                 pass
+    result.args = argv
     return result
 
 
@@ -111,7 +127,7 @@ class RunnerTest(helpers.RepoTestCase):
                    extra_path=[work])
         payload = self.read(report_path)
         self.assertEqual(payload["nonce"], "fdnonce")
-        self.assertEqual(payload["nonce_source"], "fd")
+        self.assertEqual(payload["nonce_source"], "fd" if os.name == "posix" else "handle")
 
     def test_os_exit_writes_no_report(self):
         work = self.work({"test_die.py": (

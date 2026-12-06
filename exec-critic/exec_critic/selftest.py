@@ -59,7 +59,8 @@ def pytest_available():
 def _write(root, rel, text):
     path = os.path.join(root, *rel.split("/"))
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
+    # Windows 텍스트 모드의 CRLF 변환은 패치·해시 계약을 깨므로 LF로 고정한다.
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text)
 
 

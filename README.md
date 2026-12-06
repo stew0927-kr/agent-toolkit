@@ -13,9 +13,9 @@
 | [`agent-hooks/`](agent-hooks/README.md) | `CLAUDE.md`의 규칙 문장을 Claude Code `PreToolUse`/`PostToolUse`/`Stop`/`SessionStart` 훅으로 옮겨 결정론적으로 차단 | `python -m unittest discover -s tests` (287) |
 | [`merge-gate/`](merge-gate/README.md) | 테스트 통과만으로는 알 수 없는 머지 위험(시크릿·범위 이탈·격리 오염)을 4개 게이트 + 4겹 격리로 판정 | `python -m unittest discover -s tests` (133) |
 | [`output-guard/`](output-guard/README.md) | 모델 출력 JSON을 형식(스키마)·값(원문 대조)·계약 3층으로 검사해 렌더·등록 전에 fail-closed로 막는 로컬 게이트 | `python -m unittest discover -s tests` (560) |
-| [`py-codegraph/`](py-codegraph/README.md) | 파이썬 소스를 AST로 파싱해 모듈·함수·호출·임포트 관계를 SQLite에 넣고 explore·cycles·affected를 CLI/MCP로 답하는 지식그래프 | `python -m unittest discover -s tests` (208) |
+| [`py-codegraph/`](py-codegraph/README.md) | 파이썬 소스를 AST로 파싱해 모듈·함수·호출·임포트 관계를 SQLite에 넣고 explore·cycles·affected를 CLI/MCP로 답하는 지식그래프 | `python -m unittest discover -s tests` (209) |
 | [`exec-critic/`](exec-critic/README.md) | 테스트 번들이 base에서 실제로 실패할 때만 SHA-256 매니페스트로 동결하고, 라운드마다 동결 폐쇄집합과 격리 실행 증거를 기계 판정하는 fail-closed 하네스 | `python -m unittest discover -s tests` (164) |
-| [`circuit-guard/`](circuit-guard/README.md) | 외부 호출을 타임아웃 → 벌크헤드 → 서킷 브레이커 → 재시도로 감싸고, 서킷 상태를 SQLite에 영속화해 프로세스가 바뀌어도 같은 판정을 잇는 가드 | `python -m unittest discover -s tests` (153) |
+| [`circuit-guard/`](circuit-guard/README.md) | 외부 호출을 타임아웃 → 벌크헤드 → 서킷 브레이커 → 재시도로 감싸고, 서킷 상태를 SQLite에 영속화해 프로세스가 바뀌어도 같은 판정을 잇는 가드 | `python -m unittest discover -s tests -t .` (153) |
 | [`run-journal/`](run-journal/README.md) | 무인 작업의 각 단계에 step·intent·complete 3줄을 남겨 "보냈는지 안 보냈는지"를 복구 가능한 증거로 남기는 실행 일지 | `python -m unittest discover -s tests` (182) |
 
 각 폴더에는 `README.md`(사용법), `docs/ARCHITECTURE.md`·`docs/PLAN.md`(설계), `bin/`(POSIX·Windows 실행 래퍼), `tests/`(표준 unittest), 필요하면 `evals/`·`reports/`(실측 산출물)가 그대로 들어 있습니다.
@@ -34,3 +34,19 @@ python -m cron_guard --help
 - **폴더 = 도구**입니다. 도구끼리 코드를 공유하지 않으므로, 하나만 받아 써도 됩니다.
 - 각 도구의 `README.md`는 원래 단독 저장소 시절에 쓰인 것이라 `cd repos/<도구>` 같은 경로가 나옵니다. 이 저장소에서는 `cd <도구>`로 읽으면 됩니다.
 - 원래 저장소(`cron-guard`, `agent-hooks`, `merge-gate`, `output-guard`, `py-codegraph`, `exec-critic`, `circuit-guard`, `run-journal`)는 기록 보존을 위해 그대로 남아 있습니다.
+
+## CI
+
+루트 워크플로 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 하나가 8개 도구를 모두 검사합니다.
+
+- **바뀐 도구만** 돕니다. `push`(`main`)·`pull_request`(`main`)에서는 직전 커밋(또는 PR base)과의 diff를 보고 바뀐 도구 폴더만 매트릭스에 넣습니다.
+- 워크플로 자신·루트 `README.md`처럼 **도구 밖 경로**가 바뀌거나, 비교할 base가 없거나, `workflow_dispatch`로 직접 돌리면 **8개 도구 전부**를 돌립니다.
+- 각 도구는 `working-directory: <도구>`에서 `python -m unittest discover -s tests`(circuit-guard만 `-t .`)를 돌리고, selftest/doctor가 있는 도구는 그것까지 돌립니다: cron-guard `init`+`check`, agent-hooks `simulate`, merge-gate `eval`, output-guard·exec-critic `selftest`, circuit-guard `selftest`+`doctor`, run-journal `selftest`+`init`+`doctor`. py-codegraph는 selftest 진입점이 없어 unittest만 돕니다.
+- OS는 `ubuntu-latest`와 `windows-latest`, 파이썬은 3.12 하나입니다. 외부 패키지가 0개라 `actions/setup-python@v5`만 쓰고 pytest 설치는 하지 않습니다.
+- 모노레포로 합치기 전 각 도구 폴더에 있던 `<도구>/.github/workflows/`는 GitHub이 루트만 읽으므로 실행되지 않는 중복이라 지웠습니다(이력에는 남아 있음).
+
+### 줄바꿈 계약 (`.gitattributes`)
+
+여러 도구가 파일 **바이트** SHA-256을 계약으로 씁니다(`output-guard/evals/FROZEN.json`, `py-codegraph/evals/corpus.sha256`, `exec-critic/evals/FROZEN.json`, `merge-gate/evals/FROZEN.json`). Windows 기본 `core.autocrlf=true`로 체크아웃하면 같은 커밋이 CRLF가 되어 해시가 전부 어긋나고 패치 적용도 실패합니다. 그래서 루트 `.gitattributes`가 텍스트 파일을 `text=auto eol=lf`로 고정하고(`*.bat`/`*.cmd`는 CRLF), 도구 코드도 파일을 쓸 때 `newline="\n"`을 명시합니다.
+
+Windows에서 실제로 고친 호환성 문제는 [`docs/WINDOWS.md`](docs/WINDOWS.md)에 정리했습니다.

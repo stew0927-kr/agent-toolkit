@@ -12,9 +12,9 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import ctypes
 import json
 import os
-import resource
 import shutil
 import statistics
 import sys
@@ -26,6 +26,47 @@ sys.path.insert(0, ROOT)
 
 from py_codegraph.indexer import init_index, update_index  # noqa: E402
 from py_codegraph.query import open_index  # noqa: E402
+
+try:  # POSIX 전용 표준 모듈 — Windows에는 없다.
+    import resource as _resource
+except ImportError:  # pragma: no cover - Windows
+    _resource = None
+
+
+class _ProcessMemoryCounters(ctypes.Structure):
+    _fields_ = [
+        ("cb", ctypes.c_ulong),
+        ("PageFaultCount", ctypes.c_ulong),
+        ("PeakWorkingSetSize", ctypes.c_size_t),
+        ("WorkingSetSize", ctypes.c_size_t),
+        ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+        ("QuotaPagedPoolUsage", ctypes.c_size_t),
+        ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+        ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+        ("PagefileUsage", ctypes.c_size_t),
+        ("PeakPagefileUsage", ctypes.c_size_t),
+    ]
+
+
+def peak_rss_mb():
+    """이 프로세스의 최대 상주 메모리(MB). 측정할 수 없으면 None."""
+    if _resource is not None:
+        # macOS는 바이트, 그 밖의 POSIX는 킬로바이트 단위로 보고한다.
+        raw = _resource.getrusage(_resource.RUSAGE_SELF).ru_maxrss
+        return round(raw / (1024.0 * 1024.0) if sys.platform == "darwin"
+                     else raw / 1024.0, 1)
+    if sys.platform.startswith("win"):  # pragma: no cover - Windows
+        try:
+            counters = _ProcessMemoryCounters()
+            counters.cb = ctypes.sizeof(counters)
+            process = ctypes.windll.kernel32.GetCurrentProcess()
+            ok = ctypes.windll.psapi.GetProcessMemoryInfo(
+                process, ctypes.byref(counters), counters.cb)
+            if ok:
+                return round(counters.PeakWorkingSetSize / (1024.0 * 1024.0), 1)
+        except (AttributeError, OSError, ValueError):
+            return None
+    return None
 
 
 def _package(index: int) -> str:
@@ -100,12 +141,12 @@ def write_corpus(root: str, files: int, lines: int) -> int:
         text = "\n".join(body) + "\n"
         path = os.path.join(root, package, "mod%04d.py" % index)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
             total += len(text)
         init = os.path.join(root, package, "__init__.py")
         if not os.path.exists(init):
-            with open(init, "w", encoding="utf-8") as handle:
+            with open(init, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write("")
     return total
 
@@ -187,15 +228,14 @@ def measure(files: int, lines: int) -> dict:
         result["source_bytes"] = source_bytes(root)
         result["db_source_ratio"] = round(result["db_bytes"]
                                           / float(result["source_bytes"]), 2)
-        result["rss_mb"] = round(resource.getrusage(
-            resource.RUSAGE_SELF).ru_maxrss / 1024.0, 1)
+        result["rss_mb"] = peak_rss_mb()
     finally:
         shutil.rmtree(root, ignore_errors=True)
     chain = tempfile.mkdtemp(prefix="py-codegraph-chain-")
     try:
         for index in range(3000):
             path = os.path.join(chain, "m%04d.py" % index)
-            with open(path, "w", encoding="utf-8") as handle:
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
                 if index < 2999:
                     handle.write("import m%04d\n" % (index + 1))
                 else:

@@ -229,7 +229,7 @@ def _write_token(path: str, token: str) -> None:
     directory = Path(path).parent if Path(path).parent else Path(".")
     fd, tmp = tempfile.mkstemp(prefix=".rj-token-", dir=str(directory))
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(token)
             handle.flush()
             os.fsync(handle.fileno())
@@ -693,6 +693,12 @@ def _error_out(args, exc: RunJournalError) -> int:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    # Windows 기본 파이프 인코딩(cp1252 등)에서 한글 출력이 죽지 않게 한다.
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+        except (AttributeError, ValueError):
+            pass
     parser = build_parser()
     argv = list(sys.argv[1:] if argv is None else argv)
     try:

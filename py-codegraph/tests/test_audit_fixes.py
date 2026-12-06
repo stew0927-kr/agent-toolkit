@@ -352,6 +352,19 @@ class TestAffectedAndStars(unittest.TestCase):
 class TestScannerAndAnnotations(unittest.TestCase):
     """M-8: annotation index; M-9: literal backslashes in names."""
 
+    def test_backslash_in_name_is_not_a_separator(self):
+        """T-SCAN-10 (M-9): 이름 안의 역슬래시는 구분자로 접지 않는다.
+
+        NTFS는 파일 이름에 역슬래시를 허용하지 않으므로, 모든 플랫폼에서 검증할 수
+        있는 이름 조합 단계에서 확인한다.
+        """
+        from py_codegraph.scanner import _join_rel
+
+        self.assertEqual("a/b.py", _join_rel("a", "b.py"))
+        self.assertEqual("a/x\\y.py", _join_rel("a", "x\\y.py"))
+        self.assertEqual("x\\y.py", _join_rel("", "x\\y.py"))
+
+    @unittest.skipIf(os.name == "nt", "NTFS는 파일 이름에 역슬래시를 허용하지 않는다")
     def test_backslash_filename_is_not_a_separator(self):
         """T-SCAN-10 (M-9): ``a\\b.py`` and ``a/b.py`` are two records."""
         with support.temp_dir() as root:
