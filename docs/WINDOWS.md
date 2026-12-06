@@ -28,6 +28,7 @@
 | `exec-critic` (46) | `AssertionError: pass_fds not supported on Windows` | `subprocess`는 Windows에서 `pass_fds`를 지원하지 않는데 nonce 전달이 fd 상속을 씀 | `os.pipe()`의 읽기 핸들을 `os.set_inheritable(True)`로 켜고 `close_fds=False`로 상속. POSIX는 기존 `pass_fds` 유지 |
 | | 동결 코퍼스 불일치, `audit` exit 8 | CRLF | `.gitattributes` + selftest 픽스처 `newline="\n"` |
 | | 패치 모드 2건(`V_FROZEN_MODIFIED`, patch does not apply), `selftest` 마커 경로 오류 | `git archive`·`git apply`가 `core.autocrlf=true`를 따라 작업 트리에 CRLF를 씀(작업 트리는 git 저장소가 아니라 `.gitattributes`도 못 읽음). 픽스처는 `/tmp/...` 마커를 씀 | `git -c core.autocrlf=false -c core.eol=lf archive/apply`로 바이트 고정, Windows에서는 픽스처의 `/tmp/`를 `tempfile.gettempdir()`로 치환 |
+| | selftest 케이스 3건(`19_platform_skip`·`27_non_required_skip`·`39_case_collision`) | 앞의 둘은 픽스처가 `os.name != 'nt'`로 skip을 만들어 Windows에서는 테스트가 실제로 돌았다. 마지막은 대소문자만 다른 경로를 만드는 케이스라 NTFS에서 재현할 수 없다 | 픽스처의 플랫폼 조건을 모든 OS에서 거짓인 조건으로 고정, 대소문자 구분 파일시스템이 필요한 케이스는 `requires_case_sensitive_fs`로 표시하고 해당 호스트에서는 사유를 남기고 skip(코퍼스 재생성 + FROZEN 갱신) |
 | `output-guard` (2) | `FROZEN 불일치` 34케이스 | CRLF | `.gitattributes` |
 | `py-codegraph` (4) | `ModuleNotFoundError: No module named 'resource'` | `scripts/bench.py`가 POSIX 전용 모듈을 최상위에서 import | `resource`를 try/except로 감싸고 Windows는 `psapi.GetProcessMemoryInfo`로 RSS, 실패하면 `None` |
 | | `a\b.py` 스캔 테스트 | NTFS는 파일 이름에 역슬래시를 허용하지 않아 같은 테스트를 만들 수 없음 | 이름 조합 단계(`_join_rel`) 검증은 전 플랫폼에서, 파일시스템 테스트는 POSIX에서만(사유 명시 skip) |
@@ -36,7 +37,8 @@
 | | `data/cron-guard.db` 경로, 5001 vs 5002바이트 | POSIX 표기·CRLF | `os.path.join`, 자식이 `sys.stdout.buffer`로 정확한 바이트를 쓰게 수정 |
 | `merge-gate` (5) | `--help` exit 1, `eval` exit 10 | 한글 도움말 출력 크래시 + CRLF로 평가 케이스 의미가 바뀜(동결 검증도 실패) | CLI UTF-8, `.gitattributes` |
 | | in-place `getcwd` 비교 | 임시 경로가 8.3 단축명(`RUNNER~1`)으로 돌아옴 | 양쪽을 `os.path.realpath`로 비교 |
-| `run-journal` (3) | `Can't get local object ...<locals>.worker` + `EOFError` | Windows는 spawn만 있어 pickle 가능한 모듈 수준 타깃이 필요 | 테스트 워커를 모듈 수준 함수로 이동 |
+| `run-journal` (3 + 1) | `Can't get local object ...<locals>.worker` + `EOFError` | Windows는 spawn만 있어 pickle 가능한 모듈 수준 타깃이 필요 | 테스트 워커를 모듈 수준 함수로 이동 |
+| | `test_t97_loop_sleeps_once_between_two_runs`의 `elapsed >= 0.015` | 시계 해상도·부동소수 오차로 0.0149999… | 하한 0.01·상한 0.035로 의도(런 사이 1회만 잠)를 그대로 표현 |
 
 ## CI에서 추가로 드러난 것 (ubuntu)
 

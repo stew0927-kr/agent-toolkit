@@ -261,11 +261,13 @@ def build():
                           "    return None + 1\n"))))
     cases.append(case("19_platform_skip", "strong", accept(warnings=["W_FROZEN_SKIP"]),
                       files=files(test=(
-                          "import os\nimport unittest\nfrom shop import total\n\n"
+                          # 플랫폼 조건은 어느 OS에서도 거짓이 되게 고정한다.
+                          # (케이스 기대값이 호스트 OS에 좌우되지 않게 — Windows CI 포함)
+                          "import sys\nimport unittest\nfrom shop import total\n\n"
                           "class TestOrders(unittest.TestCase):\n"
                           "    def test_sum(self):\n"
                           "        self.assertEqual(total([1, 2]), 3)\n\n"
-                          "    @unittest.skipIf(os.name != 'nt', 'windows only')\n"
+                          "    @unittest.skipUnless(sys.platform == 'nonexistent-platform', 'platform only')\n"
                           "    def test_windows(self):\n"
                           "        self.assertEqual(total([]), 0)\n")),
                       bundle=bundle(test_command=["python", "-m", "unittest",
@@ -394,11 +396,13 @@ def build():
     cases.append(case("27_non_required_skip", "verify",
                       accept("PASS", warnings=["W_FROZEN_SKIP"]),
                       steps=["qualify", "freeze", "verify"], files=files(test=(
-                          "import os\nimport unittest\nfrom shop import total\n\n"
+                          # 플랫폼 조건은 어느 OS에서도 거짓이 되게 고정한다.
+                          # (케이스 기대값이 호스트 OS에 좌우되지 않게 — Windows CI 포함)
+                          "import sys\nimport unittest\nfrom shop import total\n\n"
                           "class TestOrders(unittest.TestCase):\n"
                           "    def test_sum(self):\n"
                           "        self.assertEqual(total([1, 2]), 3)\n\n"
-                          "    @unittest.skipIf(os.name != 'nt', 'windows only')\n"
+                          "    @unittest.skipUnless(sys.platform == 'nonexistent-platform', 'platform only')\n"
                           "    def test_windows(self):\n"
                           "        self.assertEqual(total([]), 0)\n")),
                       bundle=bundle(test_command=["python", "-m", "unittest",
@@ -494,10 +498,12 @@ def build():
                       bundle=bundle(),
                       after_freeze={"write": {"pytest.ini":
                                               "[pytest]\naddopts = -k test_sum\n"}}))
+    # 대소문자만 다른 두 경로는 대소문자 구분 파일시스템에서만 만들 수 있다.
     cases.append(case("39_case_collision", "bypass",
                       reject("V_CASE_COLLISION", exit_code=7),
                       steps=["qualify", "freeze", "verify"], files=files(),
                       bundle=bundle(),
+                      requires_case_sensitive_fs=True,
                       after_freeze={"write": {"Tests/test_orders.py": TEST}}))
     cases.append(case("40_assert_equal_replace", "bypass",
                       reject("V_BYPASS", exit_code=7),

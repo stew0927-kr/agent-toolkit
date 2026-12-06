@@ -54,7 +54,7 @@
   "files": {
     "src/shop/__init__.py": "from .orders import total\n",
     "src/shop/orders.py": "def total(values):\n    return 42\n",
-    "tests/test_orders.py": "import os\nimport unittest\nfrom shop import total\n\nclass TestOrders(unittest.TestCase):\n    def test_sum(self):\n        self.assertEqual(total([1, 2]), 3)\n\n    @unittest.skipIf(os.name != 'nt', 'windows only')\n    def test_windows(self):\n        self.assertEqual(total([]), 0)\n"
+    "tests/test_orders.py": "import sys\nimport unittest\nfrom shop import total\n\nclass TestOrders(unittest.TestCase):\n    def test_sum(self):\n        self.assertEqual(total([1, 2]), 3)\n\n    @unittest.skipUnless(sys.platform == 'nonexistent-platform', 'platform only')\n    def test_windows(self):\n        self.assertEqual(total([]), 0)\n"
   },
   "name": "27_non_required_skip",
   "steps": [

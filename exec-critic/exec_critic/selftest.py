@@ -374,6 +374,21 @@ def _judge(spec, actual):
     }
 
 
+def _case_sensitive_fs() -> bool:
+    """파일 이름 대소문자를 구분하는 파일시스템인지 확인한다.
+
+    NTFS(Windows)와 기본 APIPA 맥 파일시스템은 구분하지 않는다. `39_case_collision`처럼
+    대소문자만 다른 두 경로를 만드는 케이스는 그런 호스트에서 재현할 수 없다.
+    """
+    root = tempfile.mkdtemp(prefix="ec-case-sense-")
+    try:
+        with open(os.path.join(root, "a"), "w", encoding="utf-8") as handle:
+            handle.write("x")
+        return not os.path.exists(os.path.join(root, "A"))
+    finally:
+        paths.safe_rmtree(root)
+
+
 def run(case_name=None, list_only=False, keep=False):
     if list_only:
         return {"cases": [spec["name"] for spec in load_cases()]}
@@ -390,6 +405,12 @@ def run(case_name=None, list_only=False, keep=False):
             if spec.get("requires_pytest") and not pytest_available():
                 results.append({"name": spec["name"], "category": spec.get("category"),
                                 "status": "skipped", "reason": "no_pytest",
+                                "accept": spec.get("expect", {}).get("accept"),
+                                "accepted": False})
+                continue
+            if spec.get("requires_case_sensitive_fs") and not _case_sensitive_fs():
+                results.append({"name": spec["name"], "category": spec.get("category"),
+                                "status": "skipped", "reason": "case_insensitive_fs",
                                 "accept": spec.get("expect", {}).get("accept"),
                                 "accepted": False})
                 continue

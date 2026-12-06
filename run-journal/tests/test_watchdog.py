@@ -154,7 +154,10 @@ class WatchdogTests(Base):
                          "--interval", "0.02", "--quiet"])
         elapsed = time.monotonic() - started
         self.assertEqual(code, 0)
-        self.assertGreaterEqual(elapsed, 0.015)
+        # 루프는 런 사이에서만 잔다: 인터벌 1회(≈0.02s)는 자고, 마지막 런 뒤에는 자지 않는다.
+        # 시계 해상도·부동소수 오차를 감안해 상·하한으로 확인한다(2회면 ≈0.04s).
+        self.assertGreaterEqual(elapsed, 0.01)
+        self.assertLess(elapsed, 0.035)
 
     def test_t98_run_is_closed_once(self) -> None:
         self.start("r", ["a"])
