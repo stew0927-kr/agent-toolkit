@@ -10,7 +10,8 @@ py-codegraph update                # 증분 갱신(sha256)
 py-codegraph explore "load config" # 정의 + 1-hop 호출자/피호출자 + 파일 맥락
 py-codegraph cycles                # 모듈 간 순환 임포트 — 있으면 exit 1
 py-codegraph affected pkg/core.py  # 이 파일을 고치면 영향받는 파일과 테스트
-py-codegraph status --strict       # 신선도·고아·순환 — 문제 있으면 exit 1
+py-codegraph affected pkg/core.py --strict   # 잘림·해석 한계면 exit 1 ("영향 없음" 오독 방지)
+py-codegraph status --strict       # 신선도·고아·순환 — 문제 있으면 exit 1 (내용 해시 비교)
 py-codegraph mcp-serve             # stdio MCP: codegraph_explore/cycles/affected
 ```
 

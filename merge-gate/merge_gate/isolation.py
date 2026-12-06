@@ -15,6 +15,7 @@ import json
 import os
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -59,6 +60,9 @@ class IsolationResult:
     in_place: bool = False
     error: str | None = None
     notes: list[str] = field(default_factory=list)
+    #: False when the result was read from a JSON file someone else wrote
+    #: (``--isolation-report``) rather than produced by this process.
+    trusted: bool = True
 
     @property
     def layers_verified(self) -> int:
@@ -73,6 +77,7 @@ class IsolationResult:
             "executed": self.executed,
             "ok": self.ok,
             "in_place": self.in_place,
+            "trusted": self.trusted,
             "command": self.command,
             "returncode": self.returncode,
             "duration_s": round(self.duration_s, 3),
@@ -207,6 +212,48 @@ def _truncate(text: str, limit: int = TAIL_CHARS) -> str:
     return "…(앞부분 생략)…\n" + text[-limit:]
 
 
+def _popen(parts: list[str], cwd: Path, env: dict[str, str]) -> subprocess.Popen[bytes]:
+    """Start the command in its own process group so the whole tree can be killed."""
+    kwargs: dict[str, Any] = {}
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    else:
+        kwargs["start_new_session"] = True
+    return subprocess.Popen(
+        parts,
+        cwd=str(cwd),
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        **kwargs,
+    )
+
+
+def _kill_tree(proc: subprocess.Popen[bytes]) -> None:
+    """Kill the command and every descendant (a test suite leaves workers behind)."""
+    if proc.poll() is not None:
+        return
+    if os.name == "nt":
+        subprocess.run(
+            ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    else:
+        try:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+        except (OSError, ProcessLookupError, PermissionError):
+            try:
+                proc.kill()
+            except OSError:
+                pass
+    try:
+        proc.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        pass
+
+
 def run_isolated(
     repo: str | Path,
     command: str | list[str],
@@ -254,24 +301,21 @@ def run_isolated(
         started = time.monotonic()
         stdout = stderr = ""
         try:
-            proc = subprocess.run(
-                parts,
-                cwd=str(workdir),
-                env=env,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                timeout=limit,
-                check=False,
-            )
-            result.returncode = proc.returncode
-            stdout = proc.stdout.decode("utf-8", "replace")
-            stderr = proc.stderr.decode("utf-8", "replace")
-        except subprocess.TimeoutExpired as exc:
-            result.returncode = None
-            stdout = (exc.stdout or b"").decode("utf-8", "replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")
-            stderr = (exc.stderr or b"").decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
-            result.findings.append(Finding("ISO_TIMEOUT", f"command timed out after {limit}s", "critical", "isolation"))
-            result.error = "timeout"
+            proc = _popen(parts, workdir, env)
+            try:
+                out, err = proc.communicate(timeout=limit)
+                result.returncode = proc.returncode
+            except subprocess.TimeoutExpired:
+                _kill_tree(proc)
+                try:
+                    out, err = proc.communicate(timeout=5)
+                except subprocess.TimeoutExpired:
+                    out, err = b"", b""
+                result.returncode = None
+                result.findings.append(Finding("ISO_TIMEOUT", f"command timed out after {limit}s", "critical", "isolation"))
+                result.error = "timeout"
+            stdout = (out or b"").decode("utf-8", "replace")
+            stderr = (err or b"").decode("utf-8", "replace")
         except OSError as exc:
             result.returncode = None
             result.findings.append(Finding("ISO_COMMAND_NOT_FOUND", f"cannot execute: {exc}", "critical", "isolation"))
@@ -335,10 +379,45 @@ def run_isolated(
                 result.findings.append(
                     Finding(code, "verification touched a forbidden state path", severity, "isolation", event.get("path"))
                 )
+        gaps = [e for e in events if e.get("event") == "guard_gap"]
+        seen_gaps: set[tuple[str, str]] = set()
+        for gap in gaps:
+            reason = str(gap.get("reason", "unaudited process"))
+            detail = str(gap.get("detail", ""))
+            key = (reason, detail)
+            if key in seen_gaps:
+                continue
+            seen_gaps.add(key)
+            # The audit hook only covers Python. A deliberate in-process bypass
+            # (os.system/ctypes) makes the state layer unverified; an ordinary
+            # non-Python child is recorded as a scope note (see README).
+            if gap.get("blocking"):
+                result.findings.append(
+                    Finding(
+                        "ISO_GUARD_GAP",
+                        f"state layer unverified: {reason}" + (f" ({detail})" if detail else ""),
+                        "major",
+                        "isolation",
+                    )
+                )
+            else:
+                result.findings.append(
+                    Finding(
+                        "ISO_GUARD_SCOPE",
+                        f"outside the Python audit hook: {reason}" + (f" ({detail})" if detail else ""),
+                        "info",
+                        "isolation",
+                    )
+                )
+            result.notes.append(f"L4 gap: {reason}" + (f": {detail}" if detail else ""))
         blocking = any(
             v["code"] in ("ISO_WRITE_OUTSIDE", "ISO_NETWORK", "ISO_FORBIDDEN_WRITE") for v in result.violations
         )
-        result.layers["state"] = guard_verified and not blocking
+        result.layers["state"] = (
+            guard_verified
+            and not blocking
+            and not any(gap.get("blocking") for gap in gaps)
+        )
         result.ok = not any(f.severity == "critical" for f in result.findings)
         return result
     finally:
@@ -367,21 +446,21 @@ def run_in_place(
     result = IsolationResult(executed=True, ok=False, command=parts, in_place=True)
     result.layers = {"workdir": False, "env": False, "readonly": False, "state": False}
     try:
-        proc = subprocess.run(
-            parts,
-            cwd=str(repo_path),
-            env=env,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            timeout=limit,
-            check=False,
-        )
-        result.returncode = proc.returncode
-        result.stdout_tail = _truncate(proc.stdout.decode("utf-8", "replace"))
-        result.stderr_tail = _truncate(proc.stderr.decode("utf-8", "replace"))
-    except subprocess.TimeoutExpired:
-        result.findings.append(Finding("ISO_TIMEOUT", f"command timed out after {limit}s", "critical", "isolation"))
-        result.error = "timeout"
+        proc = _popen(parts, repo_path, env)
+        try:
+            out, err = proc.communicate(timeout=limit)
+            result.returncode = proc.returncode
+        except subprocess.TimeoutExpired:
+            _kill_tree(proc)
+            try:
+                out, err = proc.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                out, err = b"", b""
+            result.returncode = None
+            result.findings.append(Finding("ISO_TIMEOUT", f"command timed out after {limit}s", "critical", "isolation"))
+            result.error = "timeout"
+        result.stdout_tail = _truncate((out or b"").decode("utf-8", "replace"))
+        result.stderr_tail = _truncate((err or b"").decode("utf-8", "replace"))
     except OSError as exc:
         result.findings.append(Finding("ISO_COMMAND_NOT_FOUND", f"cannot execute: {exc}", "critical", "isolation"))
         result.error = str(exc)

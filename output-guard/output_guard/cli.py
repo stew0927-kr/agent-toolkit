@@ -114,21 +114,32 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _read_input(path: str, encoding: str = "auto"):
+def _read_input(path: str, encoding: str = "auto", *, used: list | None = None):
     if path == "-":
-        data = sys.stdin.buffer.read()
-        from .jsonio import loads_strict
-        from .jsonio import decode_bytes
+        from .jsonio import MAX_INPUT_BYTES, decode_bytes, loads_strict
 
-        text, _used = decode_bytes(data, encoding)
+        data = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
+        if len(data) > MAX_INPUT_BYTES:
+            raise OutputGuardError("OG406", f"stdin이 상한({MAX_INPUT_BYTES} bytes)을 넘었습니다")
+        text, decoded = decode_bytes(data, encoding)
+        if used is not None:
+            used.append(decoded)
         return loads_strict(text, name="stdin")
+    if used is not None:
+        text, decoded = read_text(path, encoding=encoding)
+        used.append(decoded)
+        from .jsonio import loads_strict
+
+        return loads_strict(text, name=path)
     return load_json_file(path, encoding=encoding)
 
 
-def _read_sources(paths, encoding: str = "auto"):
+def _read_sources(paths, encoding: str = "auto", *, used: list | None = None):
     out = []
     for path in paths or []:
-        text, _used = read_text(path, encoding=encoding)
+        text, decoded = read_text(path, encoding=encoding)
+        if used is not None:
+            used.append(decoded)
         out.append(text)
     return out
 
@@ -190,12 +201,19 @@ def _emit(verdict, args, meta, options, claims_source=None):
     else:
         print(render_table(verdict, meta=meta, report=report,
                            max_issues=int(options.get("max_issues", 200))))
-    if getattr(args, "json_path", None):
-        with open(args.json_path, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(dumps(report))
-    if getattr(args, "markdown", None):
-        with open(args.markdown, "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(render_markdown(verdict, meta=meta, report=report))
+    # A report path that cannot be written must not turn a BLOCKED verdict
+    # into "internal error" (exit 50): keep the verdict's exit code.
+    for target, payload in (
+        (getattr(args, "json_path", None), dumps(report)),
+        (getattr(args, "markdown", None), render_markdown(verdict, meta=meta, report=report)),
+    ):
+        if not target:
+            continue
+        try:
+            with open(target, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(payload)
+        except OSError as exc:
+            sys.stderr.write(f"output-guard: 리포트를 저장하지 못했습니다: {target} ({exc})\n")
     return verdict.exit_code
 
 
@@ -217,9 +235,12 @@ def _cmd_check(args) -> int:
         options["claims"] = "auto"
     elif args.claims == "none":
         options["claims"] = "none"
-    sources = _read_sources(args.source, options.get("encoding") or "auto")
+    encoding_used: list = []
+    sources = _read_sources(args.source, options.get("encoding") or "auto", used=encoding_used)
     meta = _meta_from_paths(args.schema, args.input_path, args.source, options)
-    document = _read_input(args.input_path, options.get("encoding") or "auto")
+    document = _read_input(args.input_path, options.get("encoding") or "auto", used=encoding_used)
+    if (options.get("encoding") in (None, "auto")) and encoding_used:
+        options["_encoding_used"] = sorted(set(encoding_used))
     verdict = check(schema=load_json_file(args.schema), document=document,
                     source_text=(sources if sources else None),
                     claims=claims, contract=contract, options=options)

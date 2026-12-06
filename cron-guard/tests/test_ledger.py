@@ -294,11 +294,14 @@ class ConcurrencyTests(unittest.TestCase):
                     local = Ledger(path)
                     barrier.wait()
                     for turn in range(per_worker):
+                        # 이 테스트는 WAL 동시 쓰기 자체를 본다. 같은 job의
+                        # 동시 실행은 기본으로 거부되므로(별도 테스트) 명시한다.
                         local.record_run(
                             "job-a",
                             exit_code=0 if turn % 2 == 0 else 1,
                             started_at=at(index * 100 + turn),
                             finished_at=at(index * 100 + turn, 1),
+                            allow_overlap=True,
                         )
                 except BaseException as exc:  # pragma: no cover - 실패 시 원인 수집
                     errors.append(exc)

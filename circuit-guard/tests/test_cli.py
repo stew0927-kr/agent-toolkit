@@ -119,7 +119,8 @@ class CliRunTests(TempDirMixin, unittest.TestCase):
         self.assertTrue(lines)
         for line in lines:
             json.loads(line)
-        pruned = run_cli(["--json", "prune", "--db", self.db, "--older-than", "0"])
+        pruned = run_cli(["--json", "prune", "--db", self.db, "--older-than", "0",
+                          "--yes"])
         self.assertEqual(pruned.returncode, 0)
         self.assertGreater(parse_json(pruned)["removed"], 0)
 

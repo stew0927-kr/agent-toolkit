@@ -88,7 +88,9 @@ cron-guard 1.0.0  db=data/cron-guard.db  jobs 4 (enabled 3)
 | 2 | 설정·사용법 오류 | 잘못된 인자, 없는 job, 깨진 before.json |
 | 3 | 내부 실행 오류 | DB 손상 등 예기치 않은 실패 |
 
-`wrap`은 감싼 명령의 종료 코드를 그대로 돌려줍니다(타임아웃은 124). cron이 실패를 알아채게 하려는 의도입니다.
+`wrap`은 감싼 명령의 종료 코드를 그대로 돌려줍니다(타임아웃 124, 시그널 종료는 `128+signal` = 예: SIGKILL 137). cron이 실패를 알아채게 하려는 의도입니다.
+
+같은 job에 `running` 실행이 남아 있으면 새 실행은 **거부**합니다(중복 부작용 방지, exit 2). 의도적으로 겹쳐 돌리려면 `--allow-overlap`을 쓰세요.
 
 **옵션은 `JOB` 앞에 둡니다** — `--` 뒤는 전부 명령으로 넘깁니다.
 
@@ -163,6 +165,7 @@ python -m cron_guard migration-verify --plan 2026-12-04-cutover \
   "stale_critical_multiplier": 3,
   "stdout_tail_bytes": 4096,
   "stderr_tail_bytes": 4096,
+  "run_stale_sec": 43200,
   "outbox": {
     "max_attempts": 8,
     "base_backoff_sec": 30,
@@ -175,6 +178,28 @@ python -m cron_guard migration-verify --plan 2026-12-04-cutover \
 }
 ```
 
+## 1차 감사 반영 (2026-12-06)
+
+| 항목 | 지금 동작 |
+|---|---|
+| 같은 job 동시 실행 | `start_run`이 `running` 행을 검사해 거부(기본). `--allow-overlap`/`allow_overlap=True`로만 허용 |
+| 죽은 실행(orphan) | `running` 상태로 `run_stale_sec`(기본 12시간)를 넘기면 `error(orphaned)`로 닫고, `consecutive_failures`를 올리고, `run.failed` 아웃박스를 적재. `check`와 다음 `start_run`에서 회수 |
+| 스키마 버전 | 다른 버전의 DB를 열면 표식을 덮어쓰지 않고 exit 2로 거부 |
+| done_line | 명령 출력에 실제로 나온 경우에만 기록. 없으면 `done_line missing from output` 요약 |
+| 시그널 종료 | `-9` 대신 `137`로 기록·반환 |
+| 없는 `--cwd` | 원장을 더럽히지 않고 exit 2 |
+| `--schedule` | 5필드 cron이면 실제 최대/최소 간격을 계산해 `--interval`과 대조해 경고 |
+| 이관 매칭 | 같은 id인데 이름·스케줄이 모두 다르면 `W_ID_REUSED`(warn) |
+| RUN_STUCK | `warn` → `critical` (기한을 넘긴 running은 결과가 없는 것) |
+| 아웃박스 | `due_items`가 SQL에서 `next_attempt_at` 순으로 뽑아 1000건 넘는 대기열에서도 가장 오래된 항목을 놓치지 않음. `complete_outbox`/`fail_outbox`는 `sending`/`sent` 상태를 확인(CAS)해 늦은 결과가 상태를 뒤집지 않음 |
+
+## 한계 (설계상 받아들인 것)
+
+- 자식 프로세스의 stdout/stderr를 **메모리에 모은 뒤** 해시·꼬리를 만듭니다. 수 GB를 쏟는 배치는 그 전에 메모리를 씁니다(로그를 파일로 돌리는 것이 권장).
+- orphan 회수는 **시간 기준**입니다(`run_stale_sec`). 12시간 넘게 정상적으로 도는 작업은 회수 대상이 되므로 `run_stale_sec`을 늘리세요. 회수 후 늦게 끝난 원래 프로세스의 `finish_run`은 "이미 끝난 실행"으로 거부됩니다.
+- `--schedule`은 장식이 아니라 대조 대상이지만, 5필드 cron만 해석합니다. `@daily` 같은 매크로나 6필드(초 포함)는 경고 문구만 냅니다.
+- `display_tz`가 IANA DB 없는 Windows에서 DST 지역이면 KST로 표시됩니다(`tzdata` 설치 권장).
+
 ## 실측
 
 `bash scripts/self_demo.sh`가 임시 원장에서 `init → register → wrap → migration-audit → check → board` 전 과정을 실제로 실행하고, 그 출력이 [`reports/self-demo.md`](reports/self-demo.md)가 됩니다. 현황판 원문은 [`reports/demo-board.md`](reports/demo-board.md)에 있습니다.
@@ -185,7 +210,7 @@ python -m cron_guard migration-verify --plan 2026-12-04-cutover \
 | 이관 갭 3종 대조 | `migration-audit` exit 20 |
 | 4줄 기록·폐기 표시 후 재대조 | exit 0 |
 | 지연 판정 40분 / 4시간 | exit 10 / 20 |
-| 테스트 | `python -m unittest discover -s tests` 164개 통과 |
+| 테스트 | `python -m unittest discover -s tests` 183개 통과 |
 
 ## 구조
 

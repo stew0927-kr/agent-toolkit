@@ -80,19 +80,25 @@ class TestStatus(unittest.TestCase):
             self.assertEqual(1, dirty[0])
             self.assertEqual(0, support.run_main(["status", "--root", root])[0])
 
-    def test_deep_detects_mtime_preserved_change(self):
-        """T-ST-06: --deep rehashes files whose mtime was preserved."""
+    def test_content_change_with_preserved_mtime_is_stale(self):
+        """T-ST-06: a same-length edit with a restored mtime is still stale.
+
+        The default check hashes file content (audit P-1): comparing only
+        size+mtime let ``return 1`` -> ``return 2`` plus ``os.utime`` pass as
+        fresh. ``--deep`` stays accepted for compatibility.
+        """
         with support.project({"a.py": "x = 1\n"}) as root:
             path = os.path.join(root, "a.py")
             stat = os.stat(path)
             # 바이트를 그대로 써야 한다. 텍스트 모드는 Windows에서 CRLF가 되어
-            # 크기가 1바이트 커지고, mtime만 같다고 해도 shallow가 change로 판정한다.
+            # 크기가 1바이트 커진다.
             with open(path, "wb") as handle:
                 handle.write(b"y = 2\n")
             os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
             shallow = run_status(root)
             deep = run_status(root, deep=True)
-            self.assertEqual(0, shallow["freshness"]["changed"])
+            self.assertEqual(1, shallow["freshness"]["changed"])
+            self.assertIn("S_STALE_FILES", codes(shallow))
             self.assertIn("S_STALE_FILES", codes(deep))
 
     def test_json_schema_keys(self):

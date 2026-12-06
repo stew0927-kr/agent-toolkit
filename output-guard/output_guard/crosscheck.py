@@ -886,13 +886,13 @@ def crosscheck_document(document, claims, sources: list[SourceDoc], options: dic
                     break
     checked = report.matched + report.failed + report.reviewed
     if checked == 0:
-        # M4: 자동 추론으로 실행됐는데 검사 0건이면 PASS로 자동 등록할 수 없다.
-        auto = opts.get("claim_source") == "auto"
+        # 검사 0건은 claim 출처와 무관하게 PASS가 될 수 없다. 빈 claims 파일이나
+        # --claims none 한 줄로 값 게이트 전체를 끌 수 있으면 안 된다.
         report.issues.append(Issue(
             code="W2_NOTHING_CHECKED", stage=VALUES,
-            severity=Severity.REVIEW if auto else severity_of("W2_NOTHING_CHECKED"),
+            severity=Severity.REVIEW,
             pointer="", message="검사한 claim이 0건이라 아무것도 보증하지 못했습니다.",
-            hint="claims를 선언하거나 --claims auto의 대상 값을 확인하세요.",
+            hint="claims를 선언하세요. 빈 claims/--claims none으로는 PASS가 될 수 없습니다.",
         ))
     issues = sorted(report.issues, key=Issue.sort_key)
     stats = {

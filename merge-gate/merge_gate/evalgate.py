@@ -201,14 +201,27 @@ def verify_frozen(evals_dir: str | Path) -> dict[str, Any]:
     return result
 
 
+def _load_case_meta(case_dir: Path) -> dict[str, Any]:
+    try:
+        meta = json.loads((case_dir / CASE_FILE).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ConfigError(f"case {case_dir.name}: invalid case.json: {exc}") from exc
+    if not isinstance(meta, dict):
+        raise ConfigError(f"case {case_dir.name}: case.json must be a JSON object")
+    return meta
+
+
 def _run_case(case_dir: Path) -> EvalCaseResult:
-    meta = json.loads((case_dir / CASE_FILE).read_text(encoding="utf-8"))
+    meta = _load_case_meta(case_dir)
     case_id = meta.get("id", case_dir.name)
     title = meta.get("title", case_id)
     expect = meta.get("expect", {})
     expected_verdict = expect.get("verdict", "PASS")
     expected_codes = list(expect.get("codes", []))
-    config = load_config(overrides=meta.get("config", {}))
+    overrides = meta.get("config", {})
+    if not isinstance(overrides, dict):
+        raise ConfigError(f"case {case_id}: config must be an object")
+    config = load_config(overrides=overrides)
     patch = case_dir / meta.get("patch", "change.diff")
     try:
         changes, source = collect_diff(case_dir, patch_path=patch, config=config)

@@ -26,6 +26,22 @@ MIN_PYTHON = (3, 10)
 _RAW_ARGV: list[str] = []
 
 
+def _positive_int(text: str) -> int:
+    """argparse type for limits that must be >= 1 (audit PC-02/03/04).
+
+    ``0`` and negative values used to be accepted and then silently clamped
+    (``--depth -1`` became 1) or produced an empty, successful result set
+    (``--max-results 0``), which a caller reads as "nothing is affected".
+    """
+    try:
+        value = int(text)
+    except (TypeError, ValueError):
+        raise argparse.ArgumentTypeError("expected an integer: %r" % (text,))
+    if value < 1:
+        raise argparse.ArgumentTypeError("must be >= 1: %d" % value)
+    return value
+
+
 class _Parser(argparse.ArgumentParser):
     """ArgumentParser that hints how to pass queries starting with '-'."""
 
@@ -62,7 +78,8 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--force", action="store_true")
     init.add_argument("--exclude", action="append", default=[])
     init.add_argument("--no-tests", action="store_true")
-    init.add_argument("--max-file-bytes", type=int, default=2 * 1024 * 1024)
+    init.add_argument("--max-file-bytes", type=_positive_int,
+                      default=2 * 1024 * 1024)
     init.add_argument("--unsafe-root", action="store_true")
     init.add_argument("--no-gitignore", action="store_true")
 
@@ -72,13 +89,13 @@ def build_parser() -> argparse.ArgumentParser:
     update.add_argument("--fast", action="store_true")
     update.add_argument("--resolve-all", action="store_true")
     update.add_argument("--no-prune", action="store_true")
-    update.add_argument("--resolve-limit", type=int, default=2_000_000)
+    update.add_argument("--resolve-limit", type=_positive_int, default=2_000_000)
     update.add_argument("--no-tests", action="store_true")
     update.add_argument("--exclude", action="append", default=[])
 
     explore = common("explore", "search the graph")
     explore.add_argument("query")
-    explore.add_argument("--limit", type=int, default=10)
+    explore.add_argument("--limit", type=_positive_int, default=10)
     explore.add_argument("--kind")
     explore.add_argument("--file")
     explore.add_argument("--budget", type=int, default=1500)
@@ -94,7 +111,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     affected = common("affected", "reverse impact set")
     affected.add_argument("targets", nargs="+")
-    affected.add_argument("--depth", type=int, default=None)
+    affected.add_argument("--depth", type=_positive_int, default=None)
     affected.add_argument("--tests-only", action="store_true")
     affected.add_argument("--exact-only", action="store_true")
     affected.add_argument("--include-possible", action="store_true")
@@ -102,12 +119,15 @@ def build_parser() -> argparse.ArgumentParser:
     affected.add_argument("--no-implicit-package", action="store_true")
     affected.add_argument("--explain", action="store_true")
     affected.add_argument("--require-dependents", action="store_true")
-    affected.add_argument("--max-results", type=int, default=5000)
+    affected.add_argument("--max-results", type=_positive_int, default=5000)
     affected.add_argument("--package", action="store_true")
+    affected.add_argument("--strict", action="store_true",
+                          help="exit 1 when the index is degraded or the result is truncated")
 
     status = common("status", "freshness and invariants")
     status.add_argument("--strict", action="store_true")
-    status.add_argument("--deep", action="store_true")
+    status.add_argument("--deep", action="store_true",
+                        help="hash every file (content hashing is now the default)")
     status.add_argument("--repair", action="store_true")
     status.add_argument("--vacuum", action="store_true")
     status.add_argument("--orphans", action="store_true")
@@ -299,6 +319,7 @@ def _cmd_affected(args) -> int:
                                 include_implicit_package=not args.no_implicit_package,
                                 explain=args.explain, package=args.package,
                                 max_results=args.max_results)
+        degraded = index.degraded
     finally:
         index.close()
     if result["ambiguous"]:
@@ -312,6 +333,15 @@ def _cmd_affected(args) -> int:
         emit(affected_text(result))
     if args.require_dependents and not (result["tests"] or result["sources"]):
         return 1
+    if args.strict:
+        # A degraded resolve (refs beyond the resolution limit) or a truncated
+        # result must not look like a clean "nothing is affected" answer
+        # (audit P-5 / PC-02).
+        if degraded:
+            sys.stderr.write("py-codegraph: W_RESOLVE_DEGRADED: impact set may be incomplete\n")
+            return 1
+        if result["truncated"]:
+            return 1
     return 0
 
 

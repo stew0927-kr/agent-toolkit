@@ -7,6 +7,7 @@ import os
 import random
 import re
 import threading
+import weakref
 from dataclasses import dataclass, replace
 from typing import Any, Callable, Generic, Sequence, TypeVar
 
@@ -28,6 +29,30 @@ from .window import WindowSnapshot
 T = TypeVar("T")
 
 NAME_ALLOWED = re.compile(r"[^a-z0-9_.:-]")
+
+
+def _safe_close_pool(pool: Any) -> None:
+    """Close one pool from a finalizer/atexit path (never raises)."""
+    try:
+        pool.close(wait=False)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _weak_notifier(method: Callable[..., Any]) -> Callable[..., None]:
+    """Wrap a bound method so the object it belongs to can be collected.
+
+    Worker threads root their pool, and a pool callback that captured the Guard
+    strongly would root the Guard too — the Guard then never dies and its
+    finalizer never closes the threads (audit G-1).
+    """
+    ref = weakref.WeakMethod(method)
+
+    def notify(*args: Any) -> None:
+        target = ref()
+        if target is not None:
+            target(*args)
+    return notify
 
 
 @dataclass(frozen=True)
@@ -163,6 +188,7 @@ class Guard:
                                on_transition=self._transition, busy_timeout_ms=store_busy_timeout_ms)
         self._pools: dict[str, Any] = {}
         self._pools_lock = threading.Lock()
+        self._pool_finalizers: list[Any] = []
         self._runner = ProcessRunner(clock)
         self._closed = False
         self._last_deadline: Deadline | None = None
@@ -250,17 +276,22 @@ class Guard:
             existing = self._pools.get(name)
             if existing is not None:
                 return existing
+            notify = _weak_notifier(self._warn_event)
             if policy.mode == "lease":
                 pool: Any = LeaseBulkhead(self.store, name, policy.limit,
                                           policy.resolved_lease_ttl(max_elapsed), self.clock,
                                           heartbeat=self.config.runtime.heartbeat,
                                           budget=self.thread_budget,
-                                          on_warning=lambda code, n=name: self._warn_event(n, code))
+                                          on_warning=lambda code, n=name: notify(n, code))
             else:
                 pool = BoundedWorkerPool(name, policy.limit, policy.queue, self.clock,
                                          budget=self.thread_budget,
-                                         on_late=lambda n=name: self._warn_event(n, "CG-W004"))
+                                         on_late=lambda n=name: notify(n, "CG-W004"))
             self._pools[name] = pool
+            # A Guard dropped without close() must not leave its workers behind:
+            # the finalizer closes the pool when the Guard is collected (audit
+            # G-1). The pool itself is kept alive by its own threads until then.
+            self._pool_finalizers.append(weakref.finalize(self, _safe_close_pool, pool))
             return pool
 
     def _warn_event(self, name: str, code: str) -> None:
@@ -521,7 +552,8 @@ class Guard:
                     ignore_exit: frozenset[int] = frozenset(),
                     bulkhead: BulkheadPolicy | None = None,
                     slow_after: float | None = None,
-                    unknown: str | None = None) -> CallResult[Any]:
+                    unknown: str | None = None,
+                    passthrough: bool = True) -> CallResult[Any]:
         resolved = name
         policy = self.config.policy_for(resolved).with_overrides(
             timeout=timeout, max_elapsed=max_elapsed, slow_after=slow_after)
@@ -598,7 +630,8 @@ class Guard:
 
             def _run_child() -> ProcessResult:
                 result = self._runner.run(argv, timeout_value, capture=capture,
-                                          capture_limit=capture_limit, grace=grace)
+                                          capture_limit=capture_limit, grace=grace,
+                                          passthrough=passthrough)
                 holder["child"] = result
                 return result
 

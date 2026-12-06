@@ -22,6 +22,7 @@ from typing import Any, Optional
 from . import __version__
 from .board import build_board, render_json as render_board_json, render_markdown
 from .config import Config, load_config
+from .cronexpr import interval_warning
 from .errors import ConfigError, CronGuardError, JobExistsError, NotFoundError, StateError
 from .ledger import Ledger
 from .migration import (
@@ -155,6 +156,11 @@ def cmd_register(args: argparse.Namespace) -> int:
         f" + 유예 {humanize_sec(job['grace_sec'])}"
         f" · {'활성' if job['enabled'] else '비활성'}"
     )
+    schedule = job.get("schedule")
+    if schedule:
+        warning = interval_warning(str(schedule), int(job["expected_interval_sec"]))
+        if warning:
+            print(f"  경고: {warning}")
     return EXIT_OK
 
 
@@ -217,6 +223,8 @@ def cmd_wrap(args: argparse.Namespace) -> int:
         trigger=args.trigger,
         stdout_tail_bytes=config.stdout_tail_bytes,
         stderr_tail_bytes=config.stderr_tail_bytes,
+        allow_overlap=args.allow_overlap,
+        reclaim_after_sec=config.run_stale_sec,
     )
     if args.json is not None:
         _emit_json(outcome.as_dict(), args.json)
@@ -229,6 +237,13 @@ def cmd_check(args: argparse.Namespace) -> int:
     config = _config(args)
     ledger = _ledger(config)
     moment = _now(args, config)
+
+    # A run whose process died stays `running` forever unless it is reclaimed;
+    # reclaim before judging so the check reports it as a failure (and queues
+    # the usual run.failed alert) instead of a silent stale run.
+    reclaimed = ledger.reclaim_orphan_runs(
+        now=iso(moment), max_age_sec=config.run_stale_sec
+    )
 
     health = check_jobs(ledger, now=moment, policy=config.policy())
     issues = [issue for item in health for issue in item.issues]
@@ -251,6 +266,10 @@ def cmd_check(args: argparse.Namespace) -> int:
         "db_path": config.db_path,
         "verdict": verdict,
         "exit_code": exit_code,
+        "reclaimed_runs": [
+            {"run_id": row["run_id"], "job_id": row["job_id"], "started_at": row["started_at"]}
+            for row in reclaimed
+        ],
         "counts": counts,
         "jobs": [item.as_dict() for item in health],
         "issues": [issue.as_dict() for issue in issues],
@@ -574,6 +593,11 @@ def build_parser() -> argparse.ArgumentParser:
     wrap.add_argument("--artifact", action="append", default=[], help="산출물 glob(반복)")
     wrap.add_argument("--done-line", dest="done_line", help="이 실행의 완료 조건")
     wrap.add_argument("--trigger", default="scheduled", choices=("manual", "scheduled", "test"))
+    wrap.add_argument(
+        "--allow-overlap",
+        action="store_true",
+        help="이미 running인 실행이 있어도 시작(기본: 같은 job 동시 실행 거부)",
+    )
     wrap.add_argument("--json", nargs="?", const="-", help="결과를 JSON으로 (경로 또는 -)")
 
     check = child("check", "활성 작업 전체 상태 점검", cmd_check)

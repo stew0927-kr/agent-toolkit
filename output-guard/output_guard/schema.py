@@ -93,16 +93,27 @@ def _decimal(value) -> Decimal:
     return Decimal(str(value))
 
 
+def _is_extend(char: str) -> bool:
+    """Characters that attach to the previous grapheme."""
+    if unicodedata.combining(char):
+        return True
+    code = ord(char)
+    # Variation selectors (FE00-FE0F, E0100-E01EF) and ZWJ (200D).
+    return 0xFE00 <= code <= 0xFE0F or 0xE0100 <= code <= 0xE01EF or code == 0x200D
+
+
 def _length(text: str, mode: str = "codepoint") -> int:
     if mode == "grapheme":
+        # Base character + combining marks / variation selectors / ZWJ join as
+        # one user-perceived character. The old loop counted like `len()`.
         count = 0
-        joined = False
+        previous_zwj = False
         for char in text:
-            if unicodedata.combining(char):
-                joined = True
+            if _is_extend(char) or previous_zwj:
+                previous_zwj = char == "\u200d"
                 continue
             count += 1
-            joined = False
+            previous_zwj = False
         return count
     return len(text)
 

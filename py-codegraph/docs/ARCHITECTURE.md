@@ -78,3 +78,14 @@ cli.py ─┬─ indexer.py ─┬─ extract.py ─ walk.py ─┬─ scopes.py
 - 타입 추론은 애노테이션 기반만. `obj.m()`에 애노테이션이 없으면 간선을 만들지 않는다(의도된 미탐).
 - DB/소스 비율은 함수가 짧을수록 커진다. v1은 3.0× 목표를 달성하지 못했다(실코드 자체 인덱싱 7.1×).
 - `--fast`는 `(size, mtime_ns)`가 같으면 해시를 생략하므로, mtime을 보존하는 체크아웃에서 변경을 놓칠 수 있다.
+
+### 1차 감사(교차검증 A/B) 반영 후 남은 한계
+
+| 항목 | 내용 |
+|---|---|
+| 동적 임포트 (P-3) | `importlib.import_module(변수)`, `exec("import x")`, 진입점 문자열 플러그인 로더는 정적 `ast.Import/ImportFrom`만 보므로 **간선이 없다**. `affected`가 "영향 없음"이라 답해도 동적 경로는 포함되지 않는다. 상수 인자 `import_module("pkg.mod")`도 저신뢰 간선으로 넣지 않는다(오탐보다 미탐을 택한 설계). 이런 프로젝트는 `modmap`을 채우고 결과를 참고용으로만 쓸 것. |
+| `src/` 레이아웃 (P-4) | 모듈 이름은 루트 상대 경로에서 만든다. `src/mypkg/mod.py`는 `src.mypkg.mod`가 되어 `import mypkg.mod`가 unresolved가 된다. `pyproject.toml`의 `package-dir`·`setuptools` `packages.find` 자동 감지와 `--source-root` 옵션은 **미구현**이며, `modmap`으로 보정해야 한다. |
+| `status` 성능 (PC-05) | 신선도·미색인 비율이 각자 트리를 훑는다(대략 2회 `scan`). 1,640파일에서 `status` 약 19초→인덱스 추가 후에도 수 초대이며, walk 결과를 한 번만 만들어 공유하는 최적화는 남은 과제다. |
+| 대용량 파일 | `max_file_bytes`를 넘는 파일은 해시를 만들지 않으므로 `status` 신선도는 그 파일만 `size`+`mtime_ns`로 비교한다(내용 검증 불가). |
+| 심볼릭 링크 | 루트 안쪽 파일 링크는 인덱싱하지 않고 `W_SYMLINK_FILE`로 알린다(중복 노드 방지). 링크 경로 자체를 import하는 코드는 해석되지 않는다. |
+| 테스트 간헐 실패 (PC-07) | 감사에서 9회 중 1회 `test_freshness_changes` 실패가 관찰되었다. 원인은 같은 길이 편집 + mtime 보존을 `size`+`mtime_ns`로만 비교하던 기본 신선도 검사였고, **내용 해시 비교를 기본으로 바꾸면서 제거**했다(같은 테스트가 이제 상시 통과).

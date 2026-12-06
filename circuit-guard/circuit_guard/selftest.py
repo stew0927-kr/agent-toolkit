@@ -24,7 +24,24 @@ def _guard(policy: BreakerPolicy | None = None, **kwargs: Any) -> Guard:
     clock = ManualClock()
     store = kwargs.pop("store", None) or MemoryStore(clock=clock)
     config = GuardConfig(breakers={"s": policy or BreakerPolicy()}, **kwargs)
-    return Guard(config, store, clock, random.Random(7), Session.new(clock))
+    guard = Guard(config, store, clock, random.Random(7), Session.new(clock))
+    # Every guard a scenario makes is closed when that scenario ends, so 40
+    # scenarios cannot exhaust the process thread limit (audit G-1/CIG-02).
+    _CREATED_GUARDS.append(guard)
+    return guard
+
+
+_CREATED_GUARDS: list[Guard] = []
+
+
+def _close_scenario_guards() -> None:
+    """Close every guard created by the scenario that just ran."""
+    while _CREATED_GUARDS:
+        guard = _CREATED_GUARDS.pop()
+        try:
+            guard.close(wait=False)
+        except Exception:  # noqa: BLE001 - cleanup must not mask a result
+            pass
 
 
 def _fail(guard: Guard, times: int = 1, name: str = "s", duration: float = 0.1) -> None:
@@ -502,6 +519,8 @@ def run_selftest(only: str | None = None) -> dict[str, Any]:
             results.append({"id": scenario_id, "name": name, "ok": True, "detail": ""})
         except Exception as exc:   # noqa: BLE001 - 실패 사유를 남긴다
             results.append({"id": scenario_id, "name": name, "ok": False, "detail": repr(exc)})
+        finally:
+            _close_scenario_guards()
     passed = sum(1 for r in results if r["ok"])
     return {
         "schema": "circuit-guard.selftest/1",

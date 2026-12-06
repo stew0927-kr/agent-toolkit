@@ -10,7 +10,7 @@ def audit(repo, bundle_path=None, patch=None, strict_warnings=False, state_dir=N
     repo = os.path.abspath(repo)
     mirror = os.path.join(repo, ".exec-critic", "FROZEN_BUNDLE.json")
     if not os.path.isfile(mirror):
-        raise ECError("E_BUNDLE_MISSING", "no .exec-critic/FROZEN_BUNDLE.json")
+        raise ECError("E_NOT_FROZEN", "no .exec-critic/FROZEN_BUNDLE.json")
     manifest = canon.read_json(mirror, what="frozen")
     if canon.bundle_sha256(manifest) != manifest.get("bundle_sha256"):
         raise ECError("E_BUNDLE_TAMPERED", "frozen manifest hash mismatch")
@@ -108,7 +108,7 @@ def status(repo, attempt_id=None, state_dir=None):
     state_dir = os.path.abspath(state_dir or ledger.default_state_dir(repo))
     mirror = os.path.join(repo, ".exec-critic", "FROZEN_BUNDLE.json")
     if not os.path.isfile(mirror):
-        raise ECError("E_BUNDLE_MISSING", "no frozen bundle in this repository")
+        raise ECError("E_NOT_FROZEN", "no frozen bundle in this repository")
     manifest = canon.read_json(mirror, what="frozen")
     attempt = attempt_id or manifest.get("attempt_id")
     book = ledger.Ledger(state_dir)

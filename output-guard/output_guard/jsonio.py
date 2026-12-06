@@ -12,6 +12,7 @@ Rules enforced here, because `json.loads` is lenient in ways that hide data:
 from __future__ import annotations
 
 import json
+import os
 from decimal import Decimal, InvalidOperation
 
 from .errors import OutputGuardError
@@ -58,8 +59,16 @@ def decode_bytes(data: bytes, encoding: str = "auto") -> tuple[str, str]:
 
 def read_text(path: str, encoding: str = "auto") -> tuple[str, str]:
     try:
+        size = os.stat(path).st_size
+    except OSError as exc:
+        raise OutputGuardError("OG401", f"파일을 읽을 수 없습니다: {path} ({exc})") from exc
+    # Check the size before allocating: a 1 GB file used to be read whole and
+    # only then rejected against the 5 MB budget.
+    if size > MAX_INPUT_BYTES:
+        raise OutputGuardError("OG406", f"입력이 상한({MAX_INPUT_BYTES} bytes)을 넘었습니다: {path}")
+    try:
         with open(path, "rb") as fh:
-            data = fh.read()
+            data = fh.read(MAX_INPUT_BYTES + 1)
     except OSError as exc:
         raise OutputGuardError("OG401", f"파일을 읽을 수 없습니다: {path} ({exc})") from exc
     if len(data) > MAX_INPUT_BYTES:

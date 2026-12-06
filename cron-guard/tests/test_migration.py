@@ -192,7 +192,8 @@ class EvaluateJobTests(unittest.TestCase):
         health = evaluate_job(
             self.make_job(), now=parse_ts(at(5000)), running_since=at(0)
         )
-        self.assertEqual(health.severity, "warn")
+        # running past the deadline means the job is not producing results.
+        self.assertEqual(health.severity, "critical")
         self.assertIn("RUN_STUCK", [issue.code for issue in health.issues])
 
 

@@ -201,9 +201,10 @@ class ClaimDefaultTests(WorkspaceBase):
         self.assertIn("OG404", err)
 
     def test_m3_cli_claims_none_checks_nothing(self):
+        # 검사 0건은 PASS가 아니다 — 빈 claims/--claims none은 REVIEW(11)로 승격된다.
         code, out, _ = self.call("check", "--schema", self.schema, "--input", self.good,
                                  "--source", self.source, "--claims", "none")
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 11)
         self.assertIn("W2_NOTHING_CHECKED", out)
 
 

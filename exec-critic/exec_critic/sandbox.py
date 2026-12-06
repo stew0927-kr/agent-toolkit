@@ -214,8 +214,36 @@ def build_env(sandbox, pythonpath=(), run_id=""):
     return env
 
 
-def toolchain_probe(sandbox, base_env, run_id):
-    """Find a usable pytest and report whether a user-site path had to be exposed."""
+def _probe_argv(code):
+    """Argv for a toolchain probe that cannot import from the working directory.
+
+    ``-P`` (3.11+) keeps ``''``/the working directory off ``sys.path`` so a
+    ``pytest.py`` in the tree under test cannot shadow the real package; older
+    interpreters rely on the empty probe working directory instead (audit E-2).
+    """
+    argv = [sys.executable]
+    if sys.version_info >= (3, 11):
+        argv.append("-P")
+    argv += ["-c", code]
+    return argv
+
+
+def _probe_cwd(sandbox):
+    """An empty working directory for probes (never the repository)."""
+    try:
+        os.makedirs(sandbox.tmp, exist_ok=True)
+    except OSError:  # pragma: no cover - defensive
+        pass
+    return sandbox.tmp
+
+
+def toolchain_probe(sandbox, base_env=None, run_id=None):
+    """Find a usable pytest and report whether a user-site path had to be exposed.
+
+    ``base_env`` is accepted for compatibility and ignored: the probe always
+    runs with the sandbox whitelist environment, so a repository cannot read the
+    caller's tokens through a shadowed ``pytest`` module (audit E-2).
+    """
     info = {
         "python": "%d.%d.%d" % sys.version_info[:3],
         "implementation": sys.implementation.name.upper() if sys.implementation.name != "cpython"
@@ -228,15 +256,24 @@ def toolchain_probe(sandbox, base_env, run_id):
         "warnings": [],
     }
     env = build_env(sandbox, run_id=run_id)
-    probe = proc.run([sys.executable, "-c", "import pytest;print(pytest.__version__)"],
-                     cwd=sandbox.work, env=env, timeout_s=60)
+    probe = proc.run(_probe_argv("import pytest;print(pytest.__version__)"),
+                     cwd=_probe_cwd(sandbox), env=env, timeout_s=60)
     if probe.rc == 0:
         info["pytest"] = probe.stdout_text.strip()
         info["pytest_path"] = "prefix"
     else:
+        # The sandbox HOME hides the user site; locate the real one with a
+        # HOME-only addition to the whitelist env (no tokens, no repository on
+        # sys.path) so a user-site pytest can still be exposed (audit E-2).
+        locate_env = dict(env)
+        locate_env["HOME"] = os.path.expanduser("~")
+        locate_env["USERPROFILE"] = os.path.expanduser("~")
+        for name in ("APPDATA", "LOCALAPPDATA"):
+            if name in os.environ:
+                locate_env[name] = os.environ[name]
         located = proc.run(
-            [sys.executable, "-c", "import pytest,os;print(pytest.__file__)"],
-            cwd=sandbox.work, env=base_env, timeout_s=60)
+            _probe_argv("import pytest;print(pytest.__file__)"),
+            cwd=_probe_cwd(sandbox), env=locate_env, timeout_s=60)
         if located.rc != 0:
             raise ECError("Q_TOOLCHAIN_MISSING", "pytest is not importable")
         module_file = located.stdout_text.strip().splitlines()[-1]
@@ -249,8 +286,8 @@ def toolchain_probe(sandbox, base_env, run_id):
         else:
             info["pytest_path"] = "prefix"
         env = build_env(sandbox, pythonpath=info["pythonpath"], run_id=run_id)
-        again = proc.run([sys.executable, "-c", "import pytest;print(pytest.__version__)"],
-                         cwd=sandbox.work, env=env, timeout_s=60)
+        again = proc.run(_probe_argv("import pytest;print(pytest.__version__)"),
+                         cwd=_probe_cwd(sandbox), env=env, timeout_s=60)
         if again.rc != 0:
             raise ECError("Q_TOOLCHAIN_MISSING", "pytest vanished under sandbox env")
         info["pytest"] = again.stdout_text.strip()

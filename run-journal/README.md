@@ -37,19 +37,50 @@ A step that was interrupted now answers with an exit code, not a guess:
 | 14 | **outcome unknown** | stop and look — never re-run |
 | 16 | same step, different input | new step id |
 
+The full exit-code table is in `run_journal/errors.py` (`EXIT_NAMES`), and it is
+the source of truth:
+
+| exit | 1 | 2 | 3 | 4 | 5 | 6 | 8 | 14 | 15 | 17 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| meaning | usage | step failed | store unknown | integrity | not found | internal | selftest failed | needs resolution (unknown) | duplicate decision | digest mismatch |
+
+plus `0/10/11/12/13/16` from the table above.
+
+`step --wait SECONDS [--poll S]` keeps polling while an approval is pending and
+returns **0 when approved**, **12 when denied**, and **11** when the wait budget
+ends without a decision (PLAN §14.5). Before the fix the flags were parsed and
+ignored, so the call always came back as 11 immediately.
+
 ## Guarantees
 
 * The current generation of a step is always `MAX(generation)`; an old worker
   can never complete a newer attempt (separate rows, token + generation CAS).
 * A side-effecting step cannot be confirmed as applied without a reserved
   intent (`E311`); a reservation that survives an interruption is reported as
-  `UNCERTAIN` and is never re-run automatically.
+  `UNCERTAIN` and is never re-run automatically. `complete --effect applied
+  --no-intent` is refused (`E311`): "no intent by design" must be declared
+  before the run with `step --no-intent`, otherwise completion and the derived
+  effect disagree.
+* A lease never reaches further than 24 hours from *now* (`MAX_LEASE_SECONDS`).
+  `heartbeat --extend` outside 1..86400 is rejected (`RJ-E106`), so a worker
+  that mixes up seconds and milliseconds cannot park a step beyond every
+  sweep's reach.
 * `pure=0` with no reservation is *unknown*, not "nothing happened" (M-1).
 * Approval expiry is re-checked in the same SQL statement that grants it; a
   late approval is rejected and recorded.
 * Every state change commits with a hash-chained event; an anchor file outside
   the database catches tail truncation and snapshot rollback.
 * `assert`-free, standard library only, Python 3.10+, Windows and Linux.
+
+## Known limits
+
+* **Approval digest is bound to the request body only.** When `await-approval
+  --request` is given, `approve --digest` must match it; without `--request`
+  the approval has no digest (`W005`). Nothing connects an approval to the shell
+  command that later runs — that remains the caller's discipline (audit R-2).
+* Lease extension is capped per heartbeat but not by a total-extension counter;
+  a worker that keeps heartbeating legitimately can hold a step indefinitely
+  (watch `doctor` D20).
 
 ## Install
 

@@ -10,7 +10,9 @@ import ast
 import json
 import os
 import re
+import shlex
 import subprocess
+import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable
 
@@ -72,8 +74,14 @@ def _combine(denies: list[str], warns: list[str], rule: str) -> Decision:
 # ---------------------------------------------------------------------------
 # 공통 도우미
 # ---------------------------------------------------------------------------
+def _tool_input(payload: dict[str, Any]) -> dict[str, Any]:
+    """`tool_input`은 도구에 따라 문자열/목록으로 올 수 있다 — 항상 객체로."""
+    ti = payload.get("tool_input")
+    return ti if isinstance(ti, dict) else {}
+
+
 def edit_path(payload: dict[str, Any]) -> str | None:
-    ti = payload.get("tool_input") or {}
+    ti = _tool_input(payload)
     for key in ("file_path", "notebook_path", "path"):
         value = ti.get(key)
         if isinstance(value, str) and value.strip():
@@ -83,7 +91,7 @@ def edit_path(payload: dict[str, Any]) -> str | None:
 
 def edit_content(payload: dict[str, Any]) -> str | None:
     """도구에 따라 '쓸 내용'을 고른다."""
-    ti = payload.get("tool_input") or {}
+    ti = _tool_input(payload)
     content = ti.get("content")
     if isinstance(content, str):
         return content
@@ -139,12 +147,46 @@ SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("stripe-key", re.compile(r"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b")),
 ]
 
+#: 따옴표는 선택입니다. YAML의 `db_password: 값`, .env의 `POSTGRES_PASSWORD=값`,
+#: INI의 `password = 값`처럼 흔한 표기가 전부 빠지면 안 됩니다.
 GENERIC_SECRET = re.compile(
-    r"(?i)\b(?:api[_-]?key|apikey|secret|token|passw(?:or)?d|client[_-]?secret|access[_-]?key)\b"
-    r"\s*[:=]\s*[\"']([^\"'\s]{12,})[\"']"
+    r"(?i)(?<![A-Za-z0-9])(?:api[_-]?key|apikey|secret(?:[_-]?key)?|token|passw(?:or)?d|pwd|"
+    r"client[_-]?secret|access[_-]?key|private[_-]?key|auth[_-]?token|db[_-]?password)(?![A-Za-z0-9])"
+    r"\s*[:=]\s*(?P<quote>[\"']?)(?P<value>[^\s\"'#;,]{8,})(?P=quote)"
 )
 
 _PLACEHOLDER = re.compile(r"(?i)example|placeholder|changeme|your[_-]|xxx+|<[^>]+>|\$\{|\.\.\.|dummy|test")
+_REFERENCE_PREFIXES = (
+    "self.",
+    "cls.",
+    "this.",
+    "os.",
+    "sys.",
+    "config.",
+    "settings.",
+    "env.",
+    "app.",
+    "args.",
+    "kwargs.",
+    "request.",
+    "user.",
+)
+_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
+
+
+def _generic_value_is_secret(value: str) -> bool:
+    """대입 오른쪽이 "값"인지 "참조/상수 이름"인지 구분한다."""
+    if _PLACEHOLDER.search(value):
+        return False
+    if any(ch in value for ch in "()[]{}"):
+        return False
+    if value.startswith(("$", "%", "<", "*", "/")):
+        return False
+    if value.lower().startswith(_REFERENCE_PREFIXES):
+        return False
+    if _IDENTIFIER.match(value) and (value.isupper() or "." in value):
+        return False
+    return True
 
 
 def find_secrets(content: str) -> tuple[list[str], list[str]]:
@@ -155,8 +197,8 @@ def find_secrets(content: str) -> tuple[list[str], list[str]]:
             high.append(name)
     generic: list[str] = []
     for match in GENERIC_SECRET.finditer(content):
-        value = match.group(1)
-        if _PLACEHOLDER.search(value):
+        value = match.group("value")
+        if not _generic_value_is_secret(value):
             continue
         generic.append("credential-assignment")
         break
@@ -168,6 +210,12 @@ def find_secrets(content: str) -> tuple[list[str], list[str]]:
 # ---------------------------------------------------------------------------
 def pre_edit(payload: dict[str, Any], config: Config, state: SessionState | None = None) -> Decision:
     tool = payload.get("tool_name") or "Edit"
+    tool_input = payload.get("tool_input")
+    if tool_input is not None and not isinstance(tool_input, dict):
+        return Decision.deny(
+            f"도구 입력 형식이 올바르지 않습니다(tool_input이 객체가 아님: {type(tool_input).__name__}).",
+            rule="bad-input",
+        )
     raw = edit_path(payload)
     if not raw:
         return Decision.warn("대상 경로가 없어 편집 가드를 건너뜁니다.", rule="no-path")
@@ -258,27 +306,43 @@ def pre_edit(payload: dict[str, Any], config: Config, state: SessionState | None
 # ---------------------------------------------------------------------------
 # pre-bash
 # ---------------------------------------------------------------------------
+#: git 파괴 명령은 정규식이 아니라 argv 파서(`_git_rules`)로 본다 —
+#: `git -C dir push --force`, `git -c k=v reset --hard`, `+main` refspec 같은
+#: 우회가 정규식의 첫 구멍이었다.
 BASH_RULES: list[tuple[str, re.Pattern[str], str, str]] = [
     (
-        "git-force-push",
+        "remote-eval",
+        re.compile(r"\beval\b[^\n;&|]*\$\s*\(", re.IGNORECASE),
+        DENY,
+        "eval로 명령 치환 결과를 실행합니다(원격 코드 실행과 같은 모양). 내용을 직접 확인하세요.",
+    ),
+    (
+        "remote-command-substitution",
+        re.compile(r"[$`]\s*\(?\s*(?:curl|wget)\b|`\s*(?:curl|wget)\b", re.IGNORECASE),
+        DENY,
+        "curl/wget 결과를 명령 치환으로 받아 실행하는 모양입니다. 파일로 받아 검토하세요.",
+    ),
+    (
+        "source-remote",
+        re.compile(r"\b(?:source|\.)\s+(?:\$\s*\(|<\s*\()", re.IGNORECASE),
+        DENY,
+        "원격/치환 결과를 source로 실행합니다. 파일로 받아 검토하세요.",
+    ),
+    (
+        "find-delete",
+        re.compile(r"\bfind\b[^|;&\n]*(?:-delete|-exec\s+rm)\b", re.IGNORECASE),
+        WARN,
+        "find -delete/-exec rm은 선택한 모든 파일을 지웁니다. 대상을 먼저 `find … -print`로 확인하세요.",
+    ),
+    (
+        "hook-wiring-write",
         re.compile(
-            r"\bgit\s+push\b(?![^\n]*--force-with-lease)[^\n]*(?:--force(?!-with-lease)|\s-f(?:\s|$))",
+            r"\.claude[/\\](?:settings(?:\.local)?\.json|agent-hooks\.json|hooks[/\\])"
+            r"[^\n]*(?:>|\brm\b|\bmv\b|\bcp\b|\btee\b|\bsed\s+-i\b|\bchmod\b|\btruncate\b)",
             re.IGNORECASE,
         ),
         DENY,
-        "git push --force는 원격 이력을 덮어씁니다. `--force-with-lease`를 쓰세요.",
-    ),
-    (
-        "git-reset-hard",
-        re.compile(r"\bgit\s+reset\s+--hard\b", re.IGNORECASE),
-        DENY,
-        "git reset --hard는 커밋하지 않은 작업을 지웁니다. 먼저 stash하거나 커밋하세요.",
-    ),
-    (
-        "git-clean",
-        re.compile(r"\bgit\s+clean\s+-[a-z]*[fdx]", re.IGNORECASE),
-        DENY,
-        "git clean은 추적되지 않는 파일을 지웁니다. 대상을 먼저 `git clean -n`으로 확인하세요.",
+        "에이전트 가드의 배선(.claude/settings.json, .claude/hooks, agent-hooks.json)을 바꾸는 명령입니다.",
     ),
     (
         "pipe-to-shell",
@@ -334,19 +398,123 @@ BASH_RULES: list[tuple[str, re.Pattern[str], str, str]] = [
         WARN,
         "시스템을 종료/재부팅하는 명령입니다.",
     ),
-    (
-        "git-push-delete",
-        re.compile(r"\bgit\s+push\b[^\n]*--delete\b", re.IGNORECASE),
-        WARN,
-        "원격 브랜치를 삭제하는 push입니다.",
-    ),
-    (
-        "git-history-rewrite",
-        re.compile(r"\bgit\s+(?:filter-branch|rebase\s+-i\s+.*--root)\b", re.IGNORECASE),
-        WARN,
-        "이력을 다시 쓰는 명령입니다.",
-    ),
 ]
+
+
+# ---------------------------------------------------------------------------
+# 명령 토큰화 — 인용·서브셸·전역 옵션 뒤에서도 규칙을 본다
+# ---------------------------------------------------------------------------
+_GIT_GLOBAL_WITH_VALUE = {
+    "-C",
+    "-c",
+    "--git-dir",
+    "--work-tree",
+    "--namespace",
+    "--exec-path",
+    "--config-env",
+    "--super-prefix",
+}
+_SHELL_WRAPPERS = {"sh", "bash", "zsh", "dash", "ksh", "fish", "cmd", "cmd.exe", "powershell", "pwsh"}
+
+
+def _shell_segments(command: str) -> list[list[str]]:
+    """셸 연산자(;, &&, ||, |, 개행)로 나눈 argv 목록. 따옴표는 해석한다."""
+    try:
+        lex = shlex.shlex(command, posix=True, punctuation_chars=";&|")
+        lex.whitespace_split = True
+        tokens = list(lex)
+    except ValueError:
+        tokens = command.replace("&&", ";").replace("||", ";").replace("|", ";").split(";")
+        return [seg.split() for seg in tokens if seg.strip()]
+    segments: list[list[str]] = []
+    current: list[str] = []
+    for token in tokens:
+        if token and all(ch in ";&|" for ch in token):
+            if current:
+                segments.append(current)
+                current = []
+            continue
+        current.append(token)
+    if current:
+        segments.append(current)
+    return segments
+
+
+def _iter_argv(command: str, depth: int = 0):
+    """명령 속 명령(`sh -c '…'`, `eval …`, `source …`)까지 펼쳐 argv를 낸다."""
+    if depth > 4:
+        return
+    for segment in _shell_segments(command):
+        argv = list(segment)
+        while argv and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", argv[0]):
+            argv = argv[1:]
+        if not argv:
+            continue
+        yield argv
+        program = os.path.basename(argv[0]).lower()
+        if program in _SHELL_WRAPPERS:
+            for idx, token in enumerate(argv[1:], start=1):
+                if token in ("-c", "/c", "-Command") and idx + 1 < len(argv):
+                    yield from _iter_argv(argv[idx + 1], depth + 1)
+                    break
+        if program in ("eval", "source", ".") and len(argv) > 1:
+            yield from _iter_argv(" ".join(argv[1:]), depth + 1)
+
+
+def _git_invocation(argv: list[str]) -> tuple[str, list[str]] | None:
+    """argv가 git 호출이면 (서브커맨드, 나머지 인자). 전역 옵션은 건너뛴다."""
+    program = os.path.basename(argv[0]).lower()
+    if program not in ("git", "git.exe"):
+        return None
+    index = 1
+    while index < len(argv):
+        token = argv[index]
+        if token in _GIT_GLOBAL_WITH_VALUE:
+            index += 2
+            continue
+        if token.startswith("-"):
+            index += 1
+            continue
+        return token.lower(), argv[index + 1 :]
+    return "", []
+
+
+def _git_rules(argv: list[str]) -> list[tuple[str, str, str]]:
+    invocation = _git_invocation(argv)
+    if invocation is None:
+        return []
+    sub, rest = invocation
+    results: list[tuple[str, str, str]] = []
+    if sub == "push":
+        lease = any(token.startswith("--force-with-lease") for token in rest)
+        delete = any(token in ("--delete", "-d") for token in rest)
+        force = False
+        for token in rest:
+            if token in ("--force", "-f") or token == "--mirror":
+                force = True
+            elif re.match(r"^\+[^/]*$", token) or re.match(r"^\+\S+", token):
+                # `git push origin +main` — refspec 앞의 +는 강제 푸시다.
+                force = True
+        if force and not lease:
+            results.append(("git-force-push", DENY, "git push --force는 원격 이력을 덮어씁니다. `--force-with-lease`를 쓰세요."))
+        elif delete:
+            results.append(("git-push-delete", WARN, "원격 브랜치를 삭제하는 push입니다."))
+    elif sub == "reset" and "--hard" in rest:
+        results.append(("git-reset-hard", DENY, "git reset --hard는 커밋하지 않은 작업을 지웁니다. 먼저 stash하거나 커밋하세요."))
+    elif sub == "clean":
+        dry_run = any(token in ("-n", "--dry-run") for token in rest)
+        forced = any(
+            (token == "--force")
+            or (token.startswith("-") and not token.startswith("--") and ("f" in token[1:] or "x" in token[1:]))
+            for token in rest
+        )
+        if forced and not dry_run:
+            results.append(("git-clean", DENY, "git clean은 추적되지 않는 파일을 지웁니다. 대상을 먼저 `git clean -n`으로 확인하세요."))
+    elif sub == "filter-branch":
+        results.append(("git-history-rewrite", WARN, "이력을 다시 쓰는 명령입니다."))
+    elif sub == "rebase" and "--root" in rest and "-i" in rest:
+        results.append(("git-history-rewrite", WARN, "이력을 다시 쓰는 명령입니다."))
+    return results
 
 #: 읽기 전용 allowlist 모드에서 즉시 거부하는 쓰기 표현.
 WRITE_EXPRESSIONS = re.compile(
@@ -363,14 +531,16 @@ WRITE_VERBS = re.compile(
 
 def _rm_rule(command: str) -> str | None:
     """rm 호출을 인자 단위로 본다 — `rm -rf /`는 차단, `rm -rf ./build`는 통과."""
-    for match in re.finditer(r"(?:^|[;&|]\s*|\s)rm\b([^;&|\n]*)", command):
+    # A quoted `sh -c 'rm -rf /'` puts a quote right before `rm`; the old
+    # boundary (start/space/operator only) skipped exactly that form.
+    for match in re.finditer(r"(?:^|[\s;&|'\"(])rm\b([^;&|\n]*)", command):
         body = match.group(1)
         try:
-            import shlex
-
             args = shlex.split(body)
         except ValueError:
-            args = body.split()
+            # `sh -c 'rm -rf /'`처럼 한 겹 인용이 남으면 shlex가 실패한다.
+            # 따옴표를 지우고 다시 본다 — 인용 한 겹이 차단을 지나가면 안 된다.
+            args = body.replace("'", " ").replace('"', " ").split()
         flags = "".join(a[1:] for a in args if a.startswith("-") and not a.startswith("--"))
         longs = {a for a in args if a.startswith("--")}
         recursive = ("r" in flags) or ("R" in flags) or ("--recursive" in longs)
@@ -385,16 +555,30 @@ def _rm_rule(command: str) -> str | None:
     return None
 
 
+_SQL_COMMENT = re.compile(r"/\*.*?\*/|--[^\n]*", re.DOTALL)
+_SQL_TAUTOLOGY = re.compile(
+    r"\bwhere\b\s*(?:1\s*=\s*1|true\b|'[^']*'\s*=\s*'[^']*'|(\w+)\s*=\s*\1\b)", re.IGNORECASE
+)
+
+
 def _sql_rules(command: str) -> list[tuple[str, str, str]]:
-    """문장 단위로 SQL 파괴 패턴 검사. WHERE 없는 DELETE/UPDATE를 잡는다."""
+    """문장 단위로 SQL 파괴 패턴 검사. 주석을 지우고 WHERE 절을 본다.
+
+    `DELETE FROM users -- where`와 `WHERE 1=1`은 둘 다 전체 삭제다.
+    """
     found: list[tuple[str, str, str]] = []
-    for statement in re.split(r";", command):
+    cleaned = _SQL_COMMENT.sub(" ", command)
+    for statement in re.split(r";", cleaned):
         s = " ".join(statement.split())
         low = s.lower()
-        if re.search(r"\bdelete\s+from\b", low) and not re.search(r"\bwhere\b", low):
-            found.append(("delete-no-where", DENY, "WHERE 없는 DELETE입니다. 대상 행을 좁히세요."))
-        elif re.search(r"\bupdate\s+\S+\s+set\b", low) and not re.search(r"\bwhere\b", low):
-            found.append(("update-no-where", WARN, "WHERE 없는 UPDATE입니다. 전체 행이 바뀝니다."))
+        has_where = bool(re.search(r"\bwhere\b", low))
+        tautology = bool(_SQL_TAUTOLOGY.search(s))
+        if re.search(r"\bdelete\s+from\b", low) and (not has_where or tautology):
+            reason = "WHERE 1=1 같은 항상 참 조건의 DELETE입니다. 대상을 좁히세요." if tautology else "WHERE 없는 DELETE입니다. 대상 행을 좁히세요."
+            found.append(("delete-no-where", DENY, reason))
+        elif re.search(r"\bupdate\s+\S+\s+set\b", low) and (not has_where or tautology):
+            reason = "WHERE 1=1 같은 항상 참 조건의 UPDATE입니다. 대상을 좁히세요." if tautology else "WHERE 없는 UPDATE입니다. 전체 행이 바뀝니다."
+            found.append(("update-no-where", WARN, reason))
         if re.search(r"\bdrop\s+(?:table|database|schema)\b", low):
             found.append(("drop", DENY, "DROP TABLE/DATABASE/SCHEMA는 되돌릴 수 없습니다."))
         if re.search(r"\btruncate\s+table\b", low):
@@ -404,7 +588,8 @@ def _sql_rules(command: str) -> list[tuple[str, str, str]]:
 
 def _readonly_deny(command: str, allowlist: Iterable[str]) -> str | None:
     """allowlist 모드 — 읽기 전용이 아니면 이유 문자열."""
-    if re.search(r"(?:^|[^0-9&>])>{1,2}(?!\s*/dev/null)", command):
+    # `ls 1>/tmp/x`처럼 fd 번호가 앞에 붙은 리다이렉트도 파일 쓰기다.
+    if re.search(r"(?:^|[^&>])(?:\d)?>{1,2}(?!\s*/dev/null)|&>{1,2}(?!\s*/dev/null)", command):
         return "출력을 파일로 쓰는 리다이렉트가 있습니다 (읽기 전용 프로필)"
     write = WRITE_EXPRESSIONS.search(command)
     if write:
@@ -428,8 +613,21 @@ def _readonly_deny(command: str, allowlist: Iterable[str]) -> str | None:
     return None
 
 
+#: 가드 배선·정책 파일. 이 파일을 지우면 이 도구 자체가 사라진다.
+_HOOK_PATH = re.compile(r"\.claude[/\\](?:settings(?:\.local)?\.json|agent-hooks\.json|hooks[/\\])", re.IGNORECASE)
+_WRITEY = re.compile(
+    r">|\brm\b|\bmv\b|\bcp\b|\btee\b|\bsed\s+-i\b|\bchmod\b|\btruncate\b|\bopen\s*\(|json\.dump|write_text|System\.IO",
+    re.IGNORECASE,
+)
+
+
 def pre_bash(payload: dict[str, Any], config: Config) -> Decision:
-    ti = payload.get("tool_input") or {}
+    if payload.get("tool_input") is not None and not isinstance(payload.get("tool_input"), dict):
+        return Decision.deny(
+            "도구 입력 형식이 올바르지 않습니다(tool_input이 객체가 아님).",
+            rule="bad-input",
+        )
+    ti = _tool_input(payload)
     command = ti.get("command")
     if not isinstance(command, str) or not command.strip():
         return Decision.allow(rule="no-command")
@@ -453,6 +651,14 @@ def pre_bash(payload: dict[str, Any], config: Config) -> Decision:
 
     denies: list[str] = []
     warns: list[str] = []
+    seen: set[tuple[str, str]] = set()
+
+    def add(rule_id: str, severity: str, reason: str) -> None:
+        key = (rule_id, reason)
+        if key in seen:
+            return
+        seen.add(key)
+        (denies if severity == DENY else warns).append(f"{reason} [{rule_id}]")
 
     for pattern in config.get("bash.extra_block") or []:
         try:
@@ -470,10 +676,40 @@ def pre_bash(payload: dict[str, Any], config: Config) -> Decision:
 
     for rule_id, pattern, severity, reason in BASH_RULES:
         if pattern.search(flat):
-            (denies if severity == DENY else warns).append(f"{reason} [{rule_id}]")
+            add(rule_id, severity, reason)
+
+    # argv 단위 검사: 인용·서브셸·`git -C`/`-c` 전역 옵션 뒤에서도 본다.
+    for argv in _iter_argv(command):
+        for rule_id, severity, reason in _git_rules(argv):
+            add(rule_id, severity, reason)
 
     for rule_id, severity, reason in _sql_rules(flat):
-        (denies if severity == DENY else warns).append(f"{reason} [{rule_id}]")
+        add(rule_id, severity, reason)
+
+    # Write/Edit 내용뿐 아니라 Bash 리다이렉트·`python -c`로 옮기는 시크릿도 본다.
+    high, generic = find_secrets(command)
+    high_sev = config.severity("content.secrets", "deny")
+    generic_sev = config.severity("content.secrets_generic", "warn")
+    if high and high_sev != "off":
+        add(
+            "secret-in-command",
+            DENY if high_sev == "deny" else WARN,
+            f"명령에 시크릿으로 보이는 값이 있습니다 ({', '.join(high)}) — 파일로 쓰지 마세요",
+        )
+    if generic and generic_sev != "off":
+        add(
+            "credential-in-command",
+            DENY if generic_sev == "deny" else WARN,
+            "명령에 자격 증명 대입으로 보이는 부분이 있습니다 — 파일로 옮기기 전에 확인하세요",
+        )
+
+    # 가드 배선 자체를 지우거나 바꾸는 명령.
+    if _HOOK_PATH.search(command) and _WRITEY.search(command):
+        add(
+            "hook-wiring-write",
+            DENY,
+            "에이전트 가드의 배선(.claude/settings.json, .claude/hooks, agent-hooks.json)을 바꾸는 명령입니다",
+        )
 
     return _combine(denies, warns, rule="pre-bash")
 
@@ -598,6 +834,11 @@ def stop_gate(
 
     run_check = runner or _run_check
     base_cwd = cwd or payload.get("cwd") or config.project_root
+    # The whole hook has a 300 s timeout. Checks run in sequence with their own
+    # timeouts, so without a shared budget 3 x 120 s could outlive the hook and
+    # the harness would kill it with an undefined exit code.
+    budget = 300.0
+    started = time.monotonic()
     for check in config.get("stop_gate.checks") or []:
         if not isinstance(check, dict):
             continue
@@ -606,6 +847,13 @@ def stop_gate(
         timeout = int(check.get("timeout_seconds") or config.get("stop_gate.check_timeout_seconds", 120))
         if not command:
             return Decision.deny(f"체크 `{name}`에 command가 없습니다.", rule="stop-bad-check")
+        remaining = budget - (time.monotonic() - started)
+        if remaining <= 0:
+            return Decision.deny(
+                f"완료 게이트 체크 `{name}`을 실행할 시간이 없습니다 (훅 제한 {int(budget)}초 초과). 체크 타임아웃 합계를 줄이세요.",
+                rule="stop-budget",
+            )
+        timeout = max(1, min(timeout, int(remaining)))
         code, output = run_check(command, timeout, base_cwd)
         if code != 0:
             tail = output.strip()[-2000:]

@@ -28,7 +28,7 @@ pytest 번들을 쓰려면 대상 환경에 `pytest>=7`이 있으면 되고, 없
 ```bash
 git clone <repo> exec-critic
 cd exec-critic
-python -m unittest discover -s tests -v   # 127 tests
+python -m unittest discover -s tests -v   # 179 tests
 python -m exec_critic selftest            # 73 frozen cases
 ```
 
@@ -94,12 +94,12 @@ exec-critic ledger --repo .
 |---:|---|
 | 0 | 성공(QUALIFIED / FROZEN / PASS / OK) |
 | 1 | 게이트 실패(verify FAIL, audit block, selftest 불일치) |
-| 2 | 사용법·IO·스키마 |
+| 2 | 사용법·IO·스키마 (`E_IO`, `E_NOT_FROZEN` = 아직 동결 안 됨 포함) |
 | 3 | 내부 오류 |
 | 4 | EXHAUSTED |
 | 5 | 자격 미달(REJECTED) |
 | 6 | 판정 불가(INCONCLUSIVE) |
-| 7 | 무결성·정책 위반(동결·우회·경로·인벤토리·스코프·`V_UNANCHORED`) |
+| 7 | 무결성·정책 위반(동결·우회·경로·인벤토리·스코프·`V_UNANCHORED`·`V_FROZEN_UNREADABLE`) |
 | 8 | 하네스 상태 변조(번들·원장·앵커·정책·토큰·qualification) |
 | 9 | 환경 오류(툴체인·샌드박스·락) |
 
@@ -115,6 +115,13 @@ exec-critic ledger --repo .
   사용자 작업 트리는 읽기만 하고, 실행 전후 해시가 다르면 `E_ORIGINAL_MUTATED`다.
 - **라운드 원장·앵커**: 작업 트리 밖 `<state>`에 해시 체인 원장, `head.json`, `anchor.jsonl`을 둔다.
   꼬리 절단·일괄 재작성을 탐지한다. `--allow-no-anchor`로 앵커를 끄면 PASS여도 exit 7이다.
+- **PASS 재사용**: `verify`를 다시 돌릴 때 원장의 마지막 판정이 PASS여도 그대로 돌려주지 않는다.
+  각 verify 항목에는 판정 시점의 **트리 해시**가 기록되고, 지금 트리가 같고 동결 해시·정책 해시가 그대로일 때만
+  `already_done: true, reverified: true`(exit 0)로 재사용한다. 트리가 바뀌었거나(수정 되돌림·동결 테스트 변조·
+  다른 `--patch`) 확인할 수 없으면(구 원장) 같은 라운드에서 **전체 재검증**한다. 결과에는 `W_PASS_STALE`
+  또는 `W_PASS_UNVERIFIED`가 남는다.
+- **읽을 수 없는 동결 파일**: 실행 전후 검사에서 권한 오류(`chmod 000` 등)는 건너뛰지 않고
+  `V_FROZEN_UNREADABLE`(exit 7)로 처리한다.
 
 ## 저장소 구조
 
@@ -124,7 +131,7 @@ exec_critic/            하네스 (stdlib only)
   runner/               하네스 소유 러너 + pytest 가드 플러그인
 bin/                    exec-critic, exec-critic.cmd
 evals/cases/            73 동결 코퍼스 (FROZEN.json 해시)
-tests/                  unittest 127
+tests/                  unittest 179
 docs/                   PLAN · ARCHITECTURE · SCHEMAS
 ```
 

@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import codecs
+import os
+import posixpath
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .config import ConfigError
-from .gitutils import GitError, cat_blob, run_git, split_range, staged_blob
+from .config import ConfigError, GATE_CONFIG_FILE
+from .gitutils import GitError, cat_blob, run_git, split_range, staged_blob, symlink_paths
 from .globmatch import match_any, normalize_path
 from .model import Finding
 
@@ -33,12 +35,84 @@ SECRET_PATTERNS: list[tuple[str, str, re.Pattern[str], str]] = [
         "SECRET_GENERIC",
         "major",
         re.compile(
-            r"(?i)(?:api[_-]?key|apikey|secret|passwd|password|token|access[_-]?key)\b"
-            r"\s*[:=]\s*[\"']([^\"'\s]{12,})[\"']"
+            # `\b` fails before `POSTGRES_PASSWORD` (underscore is a word char),
+            # so the boundary is "not alphanumeric" instead.
+            r"(?i)(?<![A-Za-z0-9])(?:api[_-]?key|apikey|secret(?:[_-]?key)?|passwd|password|pwd|token|"
+            r"access[_-]?key|client[_-]?secret|private[_-]?key|auth[_-]?token|"
+            r"db[_-]?password|database[_-]?password)(?![A-Za-z0-9])"
+            r"\s*[:=]\s*(?P<quote>[\"']?)(?P<value>[^\s\"'#;,]{8,})(?P=quote)"
         ),
         "credential-like assignment",
     ),
 ]
+
+#: `# pragma: allowlist secret` may hide a low-confidence generic hit, never a
+#: provider-specific pattern. An allowlist that silences `AKIA…` is a bypass.
+ALLOWLIST_MARKER = "pragma: allowlist secret"
+
+#: Values that are references, calls, placeholders, or bare constant names
+#: rather than literals.
+_REFERENCE_PREFIXES = (
+    "self.",
+    "cls.",
+    "this.",
+    "os.",
+    "sys.",
+    "config.",
+    "settings.",
+    "env.",
+    "app.",
+    "args.",
+    "kwargs.",
+    "request.",
+    "user.",
+)
+_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_.]*$")
+
+
+def generic_value_is_secret(value: str) -> bool:
+    """Decide whether a generic credential assignment holds a real literal."""
+    low = value.lower()
+    if any(marker in low for marker in PLACEHOLDERS):
+        return False
+    if any(ch in value for ch in "()[]{}"):
+        return False
+    if value.startswith(("$", "%", "<", "*", "/")):
+        return False
+    if value.lower().startswith(_REFERENCE_PREFIXES):
+        return False
+    if _IDENTIFIER_RE.match(value):
+        # Assigning a constant name or an attribute (`config.secret`) is a
+        # reference, not a literal. A bare ALLCAPS or dotted name is a symbol.
+        if value.isupper() or "." in value:
+            return False
+    return True
+
+def _has_utf16_or_32_bom(data: bytes) -> bool:
+    return data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE, codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE))
+
+
+def decode_text(data: bytes) -> str | None:
+    """Decode a file for scanning, honouring UTF-16/32 BOMs.
+
+    Returns None for content that is genuinely binary or not decodable as text.
+    """
+    if not data:
+        return ""
+    if data.startswith((codecs.BOM_UTF32_LE, codecs.BOM_UTF32_BE)):
+        try:
+            return data.decode("utf-32")
+        except UnicodeDecodeError:
+            return None
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+        try:
+            return data.decode("utf-16")
+        except UnicodeDecodeError:
+            return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 PLACEHOLDERS = (
     "example",
@@ -72,6 +146,10 @@ class FileChange:
     binary: bool = False
     added_lines: list[tuple[int, str]] = field(default_factory=list)
     size: int | None = None
+    symlink: bool = False
+    symlink_target: str | None = None
+    content: bytes | None = field(default=None, repr=False)
+    content_loaded: bool = field(default=False, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         data = {
@@ -85,6 +163,8 @@ class FileChange:
             data["old_path"] = self.old_path
         if self.size is not None:
             data["size"] = self.size
+        if self.symlink:
+            data["symlink"] = self.symlink_target or ""
         return data
 
 
@@ -243,6 +323,27 @@ def parse_unified_diff(data: bytes) -> list[FileChange]:
 # ---------------------------------------------------------------------------
 
 
+def _mark_symlinks(changes: list[FileChange], repo: Path) -> None:
+    """Flag changes whose repository entry is a symlink (git mode 120000)."""
+    committed = symlink_paths(repo)
+    if not committed:
+        return
+    for change in changes:
+        candidates = [change.path, change.old_path]
+        if any(c in committed for c in candidates if c):
+            change.symlink = True
+            target = repo / change.path
+            try:
+                if target.is_symlink():
+                    change.symlink_target = os.readlink(target)
+            except OSError:
+                change.symlink_target = None
+
+
+def _too_large(byte_count: int, limit: int, label: str) -> ConfigError:
+    return ConfigError(f"{label} too large ({byte_count} bytes, limit {limit}); pass a narrower range")
+
+
 def collect_diff(
     repo: str | Path,
     *,
@@ -261,13 +362,21 @@ def collect_diff(
 
     if staged:
         proc = run_git(["diff", "--cached", *DIFF_FLAGS], repo_path)
-        return parse_unified_diff(proc.stdout), "staged"
+        if len(proc.stdout) > max_patch:
+            raise _too_large(len(proc.stdout), max_patch, "staged diff")
+        changes = parse_unified_diff(proc.stdout)
+        _mark_symlinks(changes, repo_path)
+        return changes, "staged"
 
     if range_spec:
         left, right, three = split_range(range_spec)
         spec = f"{left}...{right}" if three else f"{left}..{right}"
         proc = run_git(["diff", *DIFF_FLAGS, spec], repo_path)
-        return parse_unified_diff(proc.stdout), f"range:{spec}"
+        if len(proc.stdout) > max_patch:
+            raise _too_large(len(proc.stdout), max_patch, f"diff {spec}")
+        changes = parse_unified_diff(proc.stdout)
+        _mark_symlinks(changes, repo_path)
+        return changes, f"range:{spec}"
 
     if patch_path:
         patch_file = Path(patch_path)
@@ -275,7 +384,9 @@ def collect_diff(
             raise ConfigError(f"patch file not found: {patch_file}")
         if patch_file.stat().st_size > max_patch:
             raise ConfigError(f"patch file too large ({patch_file.stat().st_size} bytes): {patch_file}")
-        return parse_unified_diff(patch_file.read_bytes()), f"patch:{patch_file}"
+        changes = parse_unified_diff(patch_file.read_bytes())
+        _mark_symlinks(changes, repo_path)
+        return changes, f"patch:{patch_file}"
 
     assert paths is not None
     changes: list[FileChange] = []
@@ -291,6 +402,17 @@ def collect_diff(
             rel = Path(normalize_path(item))
         target = root / rel
         change = FileChange(path=rel.as_posix())
+        if target.is_symlink():
+            change.symlink = True
+            try:
+                change.symlink_target = os.readlink(target)
+            except OSError:
+                change.symlink_target = None
+            change.size = 0
+            tracked = run_git(["ls-files", "--error-unmatch", "--", rel.as_posix()], root, check=False)
+            change.status = "modified" if tracked.returncode == 0 else "added"
+            changes.append(change)
+            continue
         if not target.exists():
             change.status = "deleted"
             changes.append(change)
@@ -298,14 +420,27 @@ def collect_diff(
         tracked = run_git(["ls-files", "--error-unmatch", "--", rel.as_posix()], root, check=False)
         change.status = "modified" if tracked.returncode == 0 else "added"
         try:
+            size = target.stat().st_size
+        except OSError:
+            size = None
+        change.size = size
+        block_bytes = int((config or {}).get("max_file_bytes_block", 5_242_880))
+        if size is not None and size >= block_bytes:
+            # Do not pull a huge file into memory: the size finding is enough.
+            changes.append(change)
+            continue
+        try:
             data = target.read_bytes()
         except OSError:
             data = b""
         change.size = len(data)
-        if b"\x00" in data[:8192]:
+        change.content = data
+        change.content_loaded = True
+        decoded = decode_text(data) if _has_utf16_or_32_bom(data) else None
+        if decoded is None and b"\x00" in data[:8192]:
             change.binary = True
         else:
-            text = data.decode("utf-8", "surrogateescape")
+            text = decoded if decoded is not None else data.decode("utf-8", "surrogateescape")
             for number, line in enumerate(text.splitlines(), start=1):
                 change.added += 1
                 change.added_lines.append((number, line))
@@ -320,25 +455,31 @@ def read_content(
     *,
     content_root: str | Path | None = None,
 ) -> bytes | None:
-    if change.status == "deleted":
+    if change.content_loaded:
+        return change.content
+    if change.status == "deleted" or change.symlink:
         return None
+    data: bytes | None = None
     if source == "staged":
-        return staged_blob(repo, change.path)
-    if source.startswith("range:"):
+        data = staged_blob(repo, change.path)
+    elif source.startswith("range:"):
         _, right, _three = split_range(source[len("range:") :])
-        return cat_blob(repo, right, change.path)
-    if source.startswith("patch:"):
+        data = cat_blob(repo, right, change.path)
+    elif source.startswith("patch:"):
         root = Path(content_root or Path(repo)).resolve()
         target = (root / change.path).resolve()
         try:
             target.relative_to(root)
         except ValueError:
-            return None
-        return target.read_bytes() if target.is_file() else None
-    if source.startswith("paths:"):
+            data = None
+        else:
+            data = target.read_bytes() if target.is_file() and not target.is_symlink() else None
+    elif source.startswith("paths:"):
         target = Path(repo) / change.path
-        return target.read_bytes() if target.is_file() else None
-    return None
+        data = target.read_bytes() if target.is_file() and not target.is_symlink() else None
+    change.content = data
+    change.content_loaded = True
+    return data
 
 
 # ---------------------------------------------------------------------------
@@ -353,12 +494,15 @@ def _mask(secret: str) -> str:
 
 
 def scan_secrets(text: str, path: str, lineno: int) -> list[Finding]:
+    """Scan one line for provider tokens and credential-like assignments.
+
+    ``# pragma: allowlist secret`` only silences the low-confidence generic
+    rule. Provider-specific hits (AWS, GitHub, private key, …) always surface,
+    because the marker travels with the diff that leaks the key.
+    """
     findings: list[Finding] = []
-    if "pragma: allowlist secret" in text:
-        return findings
-    lower = text.lower()
+    allowlisted = ALLOWLIST_MARKER in text
     specific_matched = False
-    findings: list[Finding] = []
     for code, severity, pattern, label in SECRET_PATTERNS:
         if code == "SECRET_GENERIC":
             continue
@@ -378,27 +522,26 @@ def scan_secrets(text: str, path: str, lineno: int) -> list[Finding]:
                     evidence=_mask(value),
                 )
             )
-    if not specific_matched:
-        for code, severity, pattern, label in SECRET_PATTERNS:
-            if code != "SECRET_GENERIC":
+    if allowlisted or specific_matched:
+        return findings
+    for code, severity, pattern, label in SECRET_PATTERNS:
+        if code != "SECRET_GENERIC":
+            continue
+        for match in pattern.finditer(text):
+            value = match.group("value")
+            if not generic_value_is_secret(value):
                 continue
-            for match in pattern.finditer(text):
-                value = match.group(1)
-                if any(marker in value.lower() for marker in PLACEHOLDERS):
-                    continue
-                if any(marker in lower for marker in PLACEHOLDERS):
-                    continue
-                findings.append(
-                    Finding(
-                        code=code,
-                        severity=severity,
-                        gate="secrets",
-                        path=path,
-                        line=lineno,
-                        message=f"{label} detected",
-                        evidence=_mask(value),
-                    )
+            findings.append(
+                Finding(
+                    code=code,
+                    severity=severity,
+                    gate="secrets",
+                    path=path,
+                    line=lineno,
+                    message=f"{label} detected",
+                    evidence=_mask(value),
                 )
+            )
     return findings
 
 
@@ -454,7 +597,13 @@ def check_encoding(data: bytes, path: str, config: dict[str, Any]) -> list[Findi
 def check_path(path: str, allow_paths: list[str], deny_paths: list[str]) -> list[Finding]:
     findings: list[Finding] = []
     normalized = normalize_path(path)
-    if normalized.startswith("/") or ".." in normalized.split("/"):
+    drive, _rest = os.path.splitdrive(str(path))
+    if (
+        re.match(r"^[A-Za-z]:", normalized)
+        or drive
+        or normalized.startswith("/")
+        or ".." in normalized.split("/")
+    ):
         findings.append(
             Finding("PATH_ESCAPE", "path escapes the repository", "critical", "scope", normalized)
         )
@@ -472,13 +621,15 @@ def check_path(path: str, allow_paths: list[str], deny_paths: list[str]) -> list
     return findings
 
 
-def _check_added_lines(change: FileChange, config: dict[str, Any]) -> list[Finding]:
+def _check_added_lines(change: FileChange, config: dict[str, Any], *, secrets_only: bool = False) -> list[Finding]:
     findings: list[Finding] = []
     trailing = 0
     has_start = any(CONFLICT_START.match(line) for _, line in change.added_lines)
     has_end = any(CONFLICT_END.match(line) for _, line in change.added_lines)
     for lineno, line in change.added_lines:
         findings.extend(scan_secrets(line, change.path, lineno))
+        if secrets_only:
+            continue
         if has_start and has_end and (CONFLICT_START.match(line) or CONFLICT_END.match(line)):
             findings.append(
                 Finding("MERGE_CONFLICT_MARKER", "merge conflict marker committed", "critical", "scope", change.path, lineno, line[:20])
@@ -514,32 +665,87 @@ def analyze(
     fixture_files = 0
     largest = ("", 0)
 
+    # The gate's own inputs are written by whoever is being checked, so they
+    # can never be exempted as "fixtures": a single line in merge-gate.json
+    # must not be able to silence the gate that reads it.
+    config_file = normalize_path(str(config.get("_gate_config_file") or GATE_CONFIG_FILE))
+    done_file = normalize_path(str(config.get("_gate_done_file") or config.get("done_line_file", "DONE.md")))
+    protected = {config_file, GATE_CONFIG_FILE, done_file}
+
     for change in changes:
         total_added += change.added
         total_deleted += change.deleted
         if change.status == "deleted":
             deleted_files += 1
-        if fixture_paths and match_any(change.path, fixture_paths):
-            fixture_files += 1
-            continue
-        for candidate in {change.path, change.old_path or change.path}:
-            if candidate:
-                findings.extend(check_path(candidate, allow_paths, deny_paths))
         if change.binary:
             binary_files += 1
-        findings.extend(_check_added_lines(change, config))
+        path_keys = {normalize_path(c) for c in (change.path, change.old_path or change.path) if c}
+        if config_file in path_keys or GATE_CONFIG_FILE in path_keys:
+            findings.append(
+                Finding(
+                    "GATE_CONFIG_CHANGED",
+                    "gate configuration changed in this diff; a human must review the weaker gate",
+                    "major",
+                    "scope",
+                    change.path,
+                )
+            )
+        is_fixture = bool(
+            fixture_paths
+            and not (path_keys & protected)
+            and match_any(change.path, fixture_paths)
+            and match_any(change.path, allow_paths)
+        )
+        if is_fixture:
+            fixture_files += 1
+        else:
+            for candidate in {change.path, change.old_path or change.path}:
+                if candidate:
+                    findings.extend(check_path(candidate, allow_paths, deny_paths))
+
+        # Fixtures keep their intentional bad bytes, but secret scanning is
+        # never switched off: a leaked key is a leaked key wherever it lives.
+        findings.extend(_check_added_lines(change, config, secrets_only=is_fixture))
+
+        if change.symlink:
+            target = change.symlink_target or ""
+            escapes = False
+            if target:
+                if os.path.isabs(target) or re.match(r"^[A-Za-z]:", target):
+                    escapes = True
+                else:
+                    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(change.path), target))
+                    escapes = resolved == ".." or resolved.startswith("../")
+            findings.append(
+                Finding(
+                    "SYMLINK_COMMITTED",
+                    "symlink committed" + (" pointing outside the repository" if escapes else ""),
+                    "critical" if escapes else "major",
+                    "scope",
+                    change.path,
+                    evidence=target or None,
+                )
+            )
+            continue
 
         data = read_content(change, repo, source, content_root=content_root)
         if data is not None:
             change.size = len(data)
-            if b"\x00" in data[:8192]:
+            if b"\x00" in data[:8192] and not _has_utf16_or_32_bom(data):
                 change.binary = True
-            else:
-                findings.extend(check_encoding(data, change.path, config))
-            if change.size > largest[1]:
-                largest = (change.path, change.size)
-            if change.binary and change.status in ("added", "modified"):
-                findings.append(Finding("BINARY_ADDED", "binary file changed", "info", "anomaly", change.path, evidence=f"{change.size}B"))
+            # Encoding is judged before "binary" can short-circuit it, so a
+            # UTF-16 file reports ENCODING_UTF16 instead of BINARY_ADDED.
+            findings.extend(check_encoding(data, change.path, config))
+            if change.binary and _has_utf16_or_32_bom(data):
+                decoded = decode_text(data)
+                if decoded is not None:
+                    for number, line in enumerate(decoded.splitlines(), start=1):
+                        findings.extend(scan_secrets(line, change.path, number))
+        if change.size is not None and change.size > largest[1]:
+            largest = (change.path, change.size)
+        if data is not None and change.binary and change.status in ("added", "modified"):
+            findings.append(Finding("BINARY_ADDED", "binary file changed", "info", "anomaly", change.path, evidence=f"{change.size}B"))
+        if change.size is not None:
             max_bytes = int(config.get("max_file_bytes", 1_048_576))
             block_bytes = int(config.get("max_file_bytes_block", 5_242_880))
             if change.size >= block_bytes:

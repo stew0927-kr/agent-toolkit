@@ -274,17 +274,45 @@ class Ledger:
         finally:
             conn.close()
 
+    def _peek_schema_version(self) -> Optional[str]:
+        """표식만 읽는다 — 스키마를 만들거나 덮어쓰지 않는다."""
+        conn = self.connect()
+        try:
+            row = conn.execute(
+                "SELECT value FROM schema_meta WHERE key = 'schema_version'"
+            ).fetchone()
+            return str(row["value"]) if row else None
+        except sqlite3.OperationalError:
+            return None
+        finally:
+            conn.close()
+
     def initialize(self) -> None:
-        """스키마 생성(멱등). 여러 프로세스가 동시에 불러도 안전하다."""
+        """스키마 생성(멱등). 여러 프로세스가 동시에 불러도 안전하다.
+
+        A database written by another schema version is refused instead of
+        silently stamped as current: overwriting the marker made a future or
+        incompatible ledger look readable and then misread.
+        """
         if self._memory:
             raise ConfigError(":memory: DB는 지원하지 않습니다. 파일 경로를 주세요")
+
+        existing = self._peek_schema_version()
+        if existing is not None and existing != SCHEMA_VERSION:
+            raise StateError(
+                f"스키마 버전이 다릅니다: DB={existing!r}, 지원={SCHEMA_VERSION!r} "
+                f"({self.path}). 이 버전의 cron-guard로는 열지 않습니다 — "
+                "해당 DB를 만든 버전으로 백업·마이그레이션하세요"
+            )
 
         def work(conn: sqlite3.Connection) -> None:
             for statement in _STATEMENTS:
                 conn.execute(statement)
+            # 표식은 "없을 때만" 만든다. 같은 값을 덮어쓰는 upsert는 다른
+            # 버전이 남긴 표식을 조용히 지워 버렸다.
             conn.execute(
                 "INSERT INTO schema_meta(key, value) VALUES('schema_version', ?) "
-                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                "ON CONFLICT(key) DO NOTHING",
                 (SCHEMA_VERSION,),
             )
 
@@ -498,6 +526,8 @@ class Ledger:
         allow_disabled: bool = False,
         pid: Optional[int] = None,
         host: Optional[str] = None,
+        allow_overlap: bool = False,
+        reclaim_after_sec: Optional[int] = None,
     ) -> int:
         if trigger not in TRIGGERS:
             raise ConfigError(f"trigger는 {TRIGGERS} 중 하나여야 합니다: {trigger!r}")
@@ -505,8 +535,29 @@ class Ledger:
         if not job["enabled"] and not allow_disabled:
             raise StateError(f"비활성 job은 실행을 기록할 수 없습니다: {job_id} (enable 먼저)")
         stamp = now or iso(utcnow())
+        if reclaim_after_sec:
+            # An orphaned `running` row must not block the next scheduled run
+            # forever; close it (as an error, with an alert) first.
+            self.reclaim_orphan_runs(
+                now=stamp, max_age_sec=int(reclaim_after_sec), job_id=job_id
+            )
 
         def work(conn: sqlite3.Connection) -> int:
+            if not allow_overlap:
+                # A scheduler that overlaps with itself (cron + manual wrap, or
+                # a slow run and the next tick) would run the job's side effect
+                # twice. One running row per job is the lock.
+                running = conn.execute(
+                    "SELECT run_id, started_at, host, pid FROM runs "
+                    "WHERE job_id = ? AND status = 'running' ORDER BY run_id LIMIT 1",
+                    (job_id,),
+                ).fetchone()
+                if running is not None:
+                    raise StateError(
+                        f"이미 실행 중인 run이 있습니다: {job_id} run#{running['run_id']} "
+                        f"(시작 {running['started_at']}, host {running['host']}). "
+                        "겹쳐 실행하려면 --allow-overlap을 쓰세요"
+                    )
             attempt = int(
                 conn.execute(
                     "SELECT COALESCE(MAX(attempt), 0) + 1 FROM runs WHERE job_id = ?",
@@ -620,7 +671,9 @@ class Ledger:
 
         return self._write(work)
 
-    def record_run(self, job_id: str, *, exit_code: int, **kwargs: Any) -> dict[str, Any]:
+    def record_run(
+        self, job_id: str, *, exit_code: int, allow_overlap: bool = False, **kwargs: Any
+    ) -> dict[str, Any]:
         """시작·종료를 한 번에(테스트·짧은 명령용). 실제 실행은 wrap을 쓴다."""
         trigger = kwargs.pop("trigger", "test")
         allowed = {
@@ -637,7 +690,9 @@ class Ledger:
         if unknown:
             raise ConfigError(f"record_run에 쓸 수 없는 인자: {', '.join(sorted(unknown))}")
         started_at = kwargs.pop("started_at", None)
-        run_id = self.start_run(job_id, trigger=trigger, now=started_at)
+        run_id = self.start_run(
+            job_id, trigger=trigger, now=started_at, allow_overlap=allow_overlap
+        )
         return self.finish_run(run_id, exit_code=exit_code, **kwargs)
 
     def get_run(self, run_id: int) -> Optional[dict[str, Any]]:
@@ -708,6 +763,101 @@ class Ledger:
             ).fetchone()
         )
         return row["started_at"] if row else None
+
+    def running_runs(self, *, older_than_sec: Optional[int] = None, now: Optional[str] = None) -> list[dict[str, Any]]:
+        """현재 running인 실행들. older_than_sec을 주면 그보다 오래된 것만."""
+        stamp = parse_ts(now) if now else utcnow()
+        threshold = None
+        if older_than_sec is not None:
+            threshold = iso(stamp - timedelta(seconds=older_than_sec))
+
+        def work(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+            if threshold is None:
+                rows = conn.execute(
+                    "SELECT * FROM runs WHERE status = 'running' ORDER BY started_at"
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM runs WHERE status = 'running' AND started_at <= ? "
+                    "ORDER BY started_at",
+                    (threshold,),
+                ).fetchall()
+            return [dict(row) for row in rows]
+
+        return self._read(work)
+
+    def reclaim_orphan_runs(
+        self,
+        *,
+        now: Optional[str] = None,
+        max_age_sec: int = 6 * 3600,
+        job_id: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
+        """Close `running` rows whose process is gone (`error`, orphaned).
+
+        A SIGKILL, power loss or reboot left a run `running` forever: the
+        failure count never rose and no outbox alert was written. These rows
+        are now closed as errors, count as consecutive failures, and enqueue a
+        ``run.failed`` event so the usual alert path sees them.
+        """
+        if max_age_sec <= 0:
+            raise ConfigError("max_age_sec는 0보다 커야 합니다")
+        stamp = now or iso(utcnow())
+        cutoff_dt = parse_ts(stamp)
+        assert cutoff_dt is not None
+        cutoff = iso(cutoff_dt - timedelta(seconds=max_age_sec))
+
+        def work(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+            if job_id is None:
+                rows = conn.execute(
+                    "SELECT * FROM runs WHERE status = 'running' AND started_at <= ? "
+                    "ORDER BY run_id",
+                    (cutoff,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM runs WHERE status = 'running' AND started_at <= ? "
+                    "AND job_id = ? ORDER BY run_id",
+                    (cutoff, job_id),
+                ).fetchall()
+            reclaimed: list[dict[str, Any]] = []
+            for row in rows:
+                message = (
+                    f"orphaned: running 상태로 {max_age_sec}초 이상 남아 있어 회수함 "
+                    "(프로세스 중단으로 추정)"
+                )
+                conn.execute(
+                    "UPDATE runs SET status = 'error', finished_at = ?, error = ?, "
+                    "summary = COALESCE(summary, '') || ' · orphaned' WHERE run_id = ?",
+                    (stamp, message, row["run_id"]),
+                )
+                conn.execute(
+                    "UPDATE jobs SET consecutive_failures = consecutive_failures + 1, "
+                    "updated_at = ? WHERE job_id = ?",
+                    (stamp, row["job_id"]),
+                )
+                reclaimed.append(dict(row))
+            return reclaimed
+
+        reclaimed = self._write(work)
+        for row in reclaimed:
+            bucket = str(row["started_at"])[:13]
+            self.enqueue_outbox(
+                "run.failed",
+                {
+                    "event": "run.failed",
+                    "job_id": row["job_id"],
+                    "run_id": row["run_id"],
+                    "status": "error",
+                    "orphaned": True,
+                    "error": "orphaned: process died while running",
+                    "started_at": row["started_at"],
+                    "host": row.get("host"),
+                },
+                dedupe_key=f"run.failed:{row['job_id']}:{bucket}",
+                now=stamp,
+            )
+        return reclaimed
 
     # --------------------------------------------------------- migration plans
     def upsert_plan(
@@ -985,18 +1135,29 @@ class Ledger:
     def complete_outbox(
         self, outbox_id: int, *, http_status: Optional[int] = None, now: Optional[str] = None
     ) -> Optional[dict[str, Any]]:
+        """Mark a claimed item sent. Returns the row, or a pass-through row when
+        the claim was already reclaimed by another worker (late result)."""
         stamp = now or iso(utcnow())
 
         def work(conn: sqlite3.Connection) -> int:
+            # Compare-and-set on the claimed state: a worker that lost its claim
+            # (claim TTL expiry, another worker re-sent) must not overwrite the
+            # newer state with `sent`.
             return conn.execute(
                 "UPDATE outbox SET status = 'sent', sent_at = ?, http_status = ?, "
-                "last_error = NULL, claimed_at = NULL WHERE id = ?",
+                "last_error = NULL, claimed_at = NULL "
+                "WHERE id = ? AND status IN ('sending','pending','failed')",
                 (stamp, http_status, outbox_id),
             ).rowcount
 
-        if not self._write(work):
+        changed = self._write(work)
+        row = self.get_outbox(outbox_id)
+        if row is None:
             raise NotFoundError(f"아웃박스 항목이 없습니다: id={outbox_id}")
-        return self.get_outbox(outbox_id)
+        if not changed:
+            row = dict(row)
+            row["late_result"] = True
+        return row
 
     def fail_outbox(
         self,
@@ -1017,6 +1178,10 @@ class Ledger:
             row = conn.execute("SELECT * FROM outbox WHERE id = ?", (outbox_id,)).fetchone()
             if row is None:
                 raise NotFoundError(f"아웃박스 항목이 없습니다: id={outbox_id}")
+            if row["status"] == "sent":
+                # A late failure for an already-sent item must not put it back
+                # in the retry queue (and send it twice).
+                return
             attempts = int(row["attempts"])
             if attempts >= max_attempts:
                 conn.execute(
@@ -1063,6 +1228,28 @@ class Ledger:
             rows = conn.execute(
                 f"SELECT * FROM outbox{where} ORDER BY id DESC LIMIT ?", params
             )
+            return [dict(row) for row in rows]
+
+        return self._read(work)
+
+    def list_due_outbox(
+        self, *, now: Optional[str] = None, limit: int = 20
+    ) -> list[dict[str, Any]]:
+        """Due pending/failed items in send order, filtered in SQL.
+
+        `list_outbox` returns newest-first with a hard limit, so a queue over
+        that limit hid its oldest (most urgent) items from dry-run.
+        """
+        if limit <= 0:
+            raise ConfigError("limit은 1 이상이어야 합니다")
+        stamp = now or iso(utcnow())
+
+        def work(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+            rows = conn.execute(
+                "SELECT * FROM outbox WHERE status IN ('pending','failed') "
+                "AND next_attempt_at <= ? ORDER BY next_attempt_at, id LIMIT ?",
+                (stamp, int(limit)),
+            ).fetchall()
             return [dict(row) for row in rows]
 
         return self._read(work)

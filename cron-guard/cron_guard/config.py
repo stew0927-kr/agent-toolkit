@@ -30,6 +30,7 @@ TOP_LEVEL_KEYS = {
     "stale_critical_multiplier",
     "stdout_tail_bytes",
     "stderr_tail_bytes",
+    "run_stale_sec",
     "outbox",
     "board",
 }
@@ -66,6 +67,9 @@ class Config:
     stale_critical_multiplier: float = 3.0
     stdout_tail_bytes: int = 4096
     stderr_tail_bytes: int = 4096
+    #: A `running` row older than this (or whose local PID is gone) is reclaimed
+    #: as orphaned so a crashed job is not silently stuck forever.
+    run_stale_sec: int = 12 * 3600
     outbox: OutboxConfig = field(default_factory=OutboxConfig)
     board_recent_runs: int = 3
     source_path: Optional[Path] = None
@@ -95,6 +99,7 @@ class Config:
             "stale_critical_multiplier": self.stale_critical_multiplier,
             "stdout_tail_bytes": self.stdout_tail_bytes,
             "stderr_tail_bytes": self.stderr_tail_bytes,
+            "run_stale_sec": self.run_stale_sec,
             "outbox": {
                 "max_attempts": self.outbox.max_attempts,
                 "base_backoff_sec": self.outbox.base_backoff_sec,
@@ -217,6 +222,8 @@ def _apply(config: Config, raw: Mapping[str, Any], path: Path) -> None:
         config.stdout_tail_bytes = _int(raw["stdout_tail_bytes"], "stdout_tail_bytes")
     if "stderr_tail_bytes" in raw:
         config.stderr_tail_bytes = _int(raw["stderr_tail_bytes"], "stderr_tail_bytes")
+    if "run_stale_sec" in raw:
+        config.run_stale_sec = _int(raw["run_stale_sec"], "run_stale_sec", minimum=60)
 
     if config.critical_failure_threshold < config.failure_threshold:
         raise ConfigError(

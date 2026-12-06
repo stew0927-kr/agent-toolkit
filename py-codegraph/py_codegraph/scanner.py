@@ -19,8 +19,8 @@ DEFAULT_EXCLUDES = {
     ".mypy_cache", ".pytest_cache", ".ruff_cache", ".idea", ".vscode",
 }
 
-SCAN_WARN_CODES = ("W_SYMLINK_ESCAPE", "W_SYMLINK_LOOP", "W_IGNORED_PATH",
-                   "W_ENCODING", "W_FILE_TOO_LARGE", "W_BINARY")
+SCAN_WARN_CODES = ("W_SYMLINK_ESCAPE", "W_SYMLINK_LOOP", "W_SYMLINK_FILE",
+                   "W_IGNORED_PATH", "W_ENCODING", "W_FILE_TOO_LARGE", "W_BINARY")
 
 
 def load_ignore_patterns(root: str) -> list[str]:
@@ -120,9 +120,15 @@ def scan(root: str, *, excludes: tuple[str, ...] = (), include_tests: bool = Tru
                 continue
             full = os.path.join(current, name)
             if os.path.islink(full):
+                # A file symlink is never indexed under its own name: the same
+                # source would appear twice (alias.f and pkg.mod.f), inflating
+                # orphan counts and hiding the alias from ``affected``
+                # (audit P-2). The real file is indexed through its own path.
                 if not is_within(root, full):
                     warnings.append(("W_SYMLINK_ESCAPE", "file symlink outside root: %s" % child_rel))
-                    continue
+                else:
+                    warnings.append(("W_SYMLINK_FILE", "file symlink not indexed: %s" % child_rel))
+                continue
             try:
                 size = os.path.getsize(full)
                 mtime_ns = os.stat(full).st_mtime_ns

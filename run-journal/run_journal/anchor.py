@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import tempfile
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,6 +20,21 @@ from typing import Any
 def _iso(ts: float) -> str:
     return (datetime.fromtimestamp(ts, tz=timezone.utc)
             .isoformat(timespec="milliseconds").replace("+00:00", "Z"))
+
+
+def _replace_with_retry(source: str, target: str, attempts: int = 5,
+                        delay: float = 0.05) -> None:
+    """`os.replace` with a short retry for Windows sharing violations (X-04)."""
+    last: OSError | None = None
+    for index in range(attempts):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError as exc:  # pragma: no cover - Windows only
+            last = exc
+            time.sleep(delay * (index + 1))
+    if last is not None:
+        raise last
 
 
 @dataclass
@@ -67,7 +83,7 @@ class Anchor:
                     os.chmod(tmp, 0o600)
                 except OSError:
                     pass
-            os.replace(tmp, str(self.path))
+            _replace_with_retry(tmp, str(self.path))
         finally:
             if os.path.exists(tmp):
                 try:

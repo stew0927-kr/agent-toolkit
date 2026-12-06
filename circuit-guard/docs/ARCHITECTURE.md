@@ -93,3 +93,18 @@ Guard.invoke(fn, name=...)
 - `ThreadPoolExecutor`(무제한 큐), `fcntl`/`msvcrt` 파일 잠금, `signal.alarm`,
   SQL의 `now` 계산, `assert`, 외부 패키지, 자동 스키마 마이그레이션.
 - 테스트가 이 목록을 정적으로 검사한다: `tests/test_static.py`.
+
+## 7. 1차 교차검증(G-1~G-4, CIG-01~CIG-07) 반영
+
+| 항목 | 내용 |
+|---|---|
+| 활성 풀 추적 (G-1) | `bulkhead._OPEN_POOLS`(WeakSet) + `atexit`로 살아 있는 풀을 프로세스 종료 때 닫는다. `bulkhead.open_pool_count()`가 남은 수를 보여준다. |
+| Guard finalizer (G-1) | `Guard._pool()`은 풀을 만들 때 `weakref.finalize(self, _safe_close_pool, pool)`을 등록한다. 풀 콜백(`on_late`/`on_warning`)은 `weakref.WeakMethod`로 감싸 Guard를 붙잡지 않는다 — 붙잡으면 Guard가 GC되지 않아 finalizer가 영원히 안 돈다. |
+| selftest 정리 (CIG-02) | `_guard()`가 만든 Guard를 모아 `run_selftest`가 시나리오마다 `close()`한다. 40개 시나리오 후 스레드 증가 0, 열린 풀 0. |
+| 타임아웃 드레인 (G-2) | SIGKILL 뒤 두 번째 `communicate` 대기는 `min(grace, 5s)`이다(예전엔 경과+1초). |
+| prune 경계 (CIG-01) | `--older-than` 음수는 argparse에서 거부하고, `0`(전부 삭제)은 `--yes`가 있어야 실행한다. |
+| export 경로 (CIG-03) | 부모 디렉터리를 만들고, 실패는 `CG-E100`(exit 1)이다. `CG-E900`(내부 오류 7)은 예상 못 한 예외만 받는다. |
+| 짧은 timeout (CIG-04) | `--timeout`만 주고 `--slow-after`를 생략하면 `slow_after = timeout/2` + `CG-W103`. 명시한 `--slow-after`는 그대로 검증한다. |
+| 자식 출력 (CIG-05) | 기본은 passthrough(부모 스트림 상속). `--quiet-child`로 끄고, `--json`에서는 JSON 순도를 위해 자동으로 끈다. |
+| 숫자 경계 (CIG-06) | `--calls`/`--workers` ≥ 1, `--limit` ≥ 0(0=전체), `--if-open fail`은 `FAIL … (not called)`로 표시. argparse 사용법 오류는 `_Parser`가 `UsageError`로 바꿔 exit 1. |
+| 원자 교체 (X-04) | `jsonio.atomic_replace`가 Windows 공유 위반 `PermissionError`를 약 0.2초 재시도한다. |

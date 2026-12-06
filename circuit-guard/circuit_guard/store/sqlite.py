@@ -498,8 +498,10 @@ class SqliteStore(Store):
         if kind is not None:
             sql += " AND kind = ?"
             params.append(kind)
-        sql += " ORDER BY id DESC LIMIT ?"
-        params.append(int(limit))
+        sql += " ORDER BY id DESC"
+        if int(limit) > 0:
+            sql += " LIMIT ?"
+            params.append(int(limit))
         rows = self._conn().execute(sql, params).fetchall()
         return [Event(ts=r["ts"], kind=r["kind"], name=r["name"], from_state=r["from_state"],
                       to_state=r["to_state"], detail=r["detail"], code=r["code"]) for r in rows]

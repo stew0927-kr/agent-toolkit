@@ -105,14 +105,7 @@ def due_items(
 ) -> list[dict[str, Any]]:
     """발송 대기(또는 재시도 시각이 된) 항목. 상태는 바꾸지 않는다."""
     stamp = now or iso(utcnow())
-    rows = ledger.list_outbox(limit=1000)
-    due = [
-        row
-        for row in rows
-        if row["status"] in ("pending", "failed") and (row["next_attempt_at"] or "") <= stamp
-    ]
-    due.sort(key=lambda row: (row["next_attempt_at"], row["id"]))
-    return due[: int(limit)]
+    return ledger.list_due_outbox(now=stamp, limit=int(limit))
 
 
 def flush(

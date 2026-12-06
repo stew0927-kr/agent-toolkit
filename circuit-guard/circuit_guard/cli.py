@@ -13,7 +13,7 @@ from .doctor import exit_code as doctor_exit
 from .doctor import run_doctor
 from .errors import ConfigError, ConfigIssue, GuardError, UsageError
 from .guard import Guard
-from .jsonio import dumps, line
+from .jsonio import atomic_replace, dumps, line
 from .outcome import Outcome
 from .policy import (BreakerPolicy, BulkheadPolicy, GuardConfig, RetryPolicy, config_as_dict,
                      load as load_config, validate_name)
@@ -31,6 +31,13 @@ EXIT_SELFTEST = 8
 
 
 # --------------------------------------------------------------------- argparse
+class _Parser(argparse.ArgumentParser):
+    """Usage errors follow this tool's contract (exit 1), not argparse's 2."""
+
+    def error(self, message: str) -> None:  # type: ignore[override]
+        raise UsageError(message)
+
+
 def _common(parent: argparse.ArgumentParser, *, suppress: bool = False) -> None:
     """전역 옵션. 하위 파서에서는 SUPPRESS 기본값으로 루트 값을 덮어쓰지 않는다."""
     default = argparse.SUPPRESS if suppress else None
@@ -43,7 +50,7 @@ def _common(parent: argparse.ArgumentParser, *, suppress: bool = False) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="circuit-guard", description="외부 호출 보호 레이어")
+    parser = _Parser(prog="circuit-guard", description="외부 호출 보호 레이어")
     parser.add_argument("--version", action="version", version=f"circuit-guard {__version__}")
     _common(parser)
     sub = parser.add_subparsers(dest="command")
@@ -73,6 +80,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--if-open", dest="if_open", default="skip", choices=("skip", "fail"))
     p_run.add_argument("--if-unknown", dest="if_unknown", default=None, choices=("deny", "allow"))
     p_run.add_argument("--capture", action="store_true")
+    p_run.add_argument("--quiet-child", dest="quiet_child", action="store_true",
+                       help="자식 출력을 버린다(기본은 그대로 흐름통과)")
     p_run.add_argument("--capture-limit", dest="capture_limit", type=int, default=65536)
     p_run.add_argument("--dry-run", dest="dry_run", action="store_true")
     p_run.add_argument("cmd", nargs=argparse.REMAINDER)
@@ -105,7 +114,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_events = sub.add_parser("events", help="이벤트 조회")
     _common(p_events, suppress=True)
     p_events.add_argument("name", nargs="?")
-    p_events.add_argument("--limit", type=int, default=20)
+    p_events.add_argument("--limit", type=_bounded_int(0, "--limit"), default=20,
+                          help="0 = 전체")
     p_events.add_argument("--kind", default=None)
 
     p_doctor = sub.add_parser("doctor", help="점검")
@@ -116,8 +126,8 @@ def build_parser() -> argparse.ArgumentParser:
     _common(p_bench, suppress=True)
     p_bench.add_argument("--store", default="sqlite", choices=("sqlite", "memory"))
     p_bench.add_argument("--mode", default="permit", choices=("permit", "record", "invoke"))
-    p_bench.add_argument("--calls", type=int, default=2000)
-    p_bench.add_argument("--workers", type=int, default=1)
+    p_bench.add_argument("--calls", type=_bounded_int(1, "--calls"), default=2000)
+    p_bench.add_argument("--workers", type=_bounded_int(1, "--workers"), default=1)
 
     p_self = sub.add_parser("selftest", help="내장 시나리오")
     _common(p_self, suppress=True)
@@ -128,11 +138,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_export.add_argument("--format", default="json", choices=("json", "jsonl", "csv"))
     p_export.add_argument("--out", default="-")
     p_export.add_argument("--since", default=None)
-    p_export.add_argument("--limit", type=int, default=10000)
+    p_export.add_argument("--limit", type=_bounded_int(1, "--limit"), default=10000)
 
     p_prune = sub.add_parser("prune", help="오래된 이벤트 정리")
     _common(p_prune, suppress=True)
-    p_prune.add_argument("--older-than", dest="older_than", type=float, default=90.0)
+    p_prune.add_argument("--older-than", dest="older_than",
+                         type=_bounded_float(0.0, "--older-than"), default=90.0)
+    p_prune.add_argument("--yes", action="store_true",
+                         help="--older-than 0 처럼 전부 지우는 호출을 확인한다")
     p_prune.add_argument("--vacuum", action="store_true")
 
     p_config = sub.add_parser("config", help="설정")
@@ -172,6 +185,35 @@ def _parse_ints(text: str) -> frozenset[int]:
     return frozenset(values)
 
 
+def _bounded_float(minimum: float, name: str, *, strict: bool = False):
+    """argparse type for a float with a lower bound (audit CIG-01/CIG-06)."""
+    def parse(text: str) -> float:
+        try:
+            value = float(text)
+        except (TypeError, ValueError):
+            raise argparse.ArgumentTypeError(f"{name}: {text}")
+        if value != value or value in (float("inf"), float("-inf")):
+            raise argparse.ArgumentTypeError(f"{name}: {text}")
+        if value < minimum or (strict and value == minimum):
+            raise argparse.ArgumentTypeError(
+                f"{name} must be {'>' if strict else '>='} {minimum:g}")
+        return value
+    return parse
+
+
+def _bounded_int(minimum: int, name: str):
+    """argparse type for an int with a lower bound (audit CIG-06/T93)."""
+    def parse(text: str) -> int:
+        try:
+            value = int(text)
+        except (TypeError, ValueError):
+            raise argparse.ArgumentTypeError(f"{name}: {text}")
+        if value < minimum:
+            raise argparse.ArgumentTypeError(f"{name} must be >= {minimum}")
+        return value
+    return parse
+
+
 def _exit_for(result: Any, if_open: str = "skip") -> int:
     outcome = result.outcome
     if outcome in (Outcome.SUCCESS, Outcome.IGNORED):
@@ -187,7 +229,7 @@ def _exit_for(result: Any, if_open: str = "skip") -> int:
     return EXIT_FAILURE
 
 
-def _human_run(result: Any, policy: BreakerPolicy) -> str:
+def _human_run(result: Any, policy: BreakerPolicy, if_open_fails: bool = False) -> str:
     window = result.window
     stats = ""
     if window is not None:
@@ -201,6 +243,10 @@ def _human_run(result: Any, policy: BreakerPolicy) -> str:
              f"state={result.state}"]
     if result.outcome == Outcome.REJECTED_OPEN:
         retry = "" if result.retry_after is None else f"retry in {result.retry_after:.1f}s"
+        # `--if-open fail` counts as a failure; the text must not read like a
+        # skip or the operator cannot tell the two exit codes apart (CIG-06).
+        if if_open_fails:
+            return f"FAIL  {result.name}  circuit open (not called)  {retry}".rstrip()
         return f"SKIP  {result.name}  circuit open        {retry}".rstrip()
     if result.outcome == Outcome.REJECTED_BULKHEAD:
         return f"FULL  {result.name}  bulkhead full       ({result.reason})"
@@ -256,6 +302,15 @@ def _cmd_run(args: argparse.Namespace) -> int:
             _emit(args, payload, human)
             return code
         policy = guard.config.policy_for(args.name)
+        # A timeout shorter than the configured slow_after used to be rejected
+        # (CG-E103) for the most common invocation: `--timeout 1` (audit CIG-04).
+        # When only --timeout is given, the slow threshold follows it.
+        slow_after = args.slow_after
+        auto_slow_after = False
+        if slow_after is None and args.timeout is not None and policy.slow_after is not None \
+                and policy.slow_after >= args.timeout:
+            slow_after = max(0.001, args.timeout / 2.0)
+            auto_slow_after = True
         retry = RetryPolicy(
             max_attempts=args.retry, base_delay=args.retry_base, max_delay=args.retry_max,
             jitter=args.jitter, retry_after_max=args.retry_after_max,
@@ -277,11 +332,15 @@ def _cmd_run(args: argparse.Namespace) -> int:
             retry=retry, capture=args.capture, capture_limit=args.capture_limit,
             expect_exit=_parse_ints(args.expect_exit) or frozenset({0}),
             ignore_exit=_parse_ints(args.ignore_exit), bulkhead=bulkhead,
-            slow_after=args.slow_after, unknown=args.if_unknown,
+            slow_after=slow_after, unknown=args.if_unknown,
+            passthrough=(not getattr(args, "quiet_child", False)
+                         and not getattr(args, "json", False)),
         )
+        if auto_slow_after:
+            result = result.add_warning("CG-W103")
         payload = result.as_dict()
         payload.update(guard.last_run_meta())
-        _emit(args, payload, _human_run(result, policy))
+        _emit(args, payload, _human_run(result, policy, args.if_open == "fail"))
         code = _exit_for(result, args.if_open)
         if result.outcome in (Outcome.SUCCESS, Outcome.IGNORED) and not args.quiet:
             pass
@@ -458,10 +517,16 @@ def _cmd_export(args: argparse.Namespace) -> int:
         if args.out in ("-", None):
             sys.stdout.write(text + "\n")
         else:
-            tmp = args.out + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as handle:
-                handle.write(text + "\n")
-            os.replace(tmp, args.out)
+            parent = os.path.dirname(os.path.abspath(args.out))
+            try:
+                if parent:
+                    os.makedirs(parent, exist_ok=True)
+                tmp = args.out + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as handle:
+                    handle.write(text + "\n")
+                atomic_replace(tmp, args.out)
+            except OSError as exc:
+                raise UsageError(f"--out 경로에 쓸 수 없습니다: {args.out} ({exc})") from exc
             if not args.quiet:
                 sys.stdout.write(f"{args.out} ({len(rows)} events)\n")
         return EXIT_OK
@@ -472,6 +537,10 @@ def _cmd_export(args: argparse.Namespace) -> int:
 def _cmd_prune(args: argparse.Namespace) -> int:
     guard = _open_guard(args)
     try:
+        if args.older_than <= 0 and not getattr(args, "yes", False):
+            # `--older-than -5` used to delete every event (cutoff = now + 5d).
+            # Even 0 is a full purge, so it needs an explicit --yes (CIG-01).
+            raise UsageError("--older-than 0은 모든 이벤트를 지웁니다. --yes를 붙이세요")
         removed = guard.store.prune(args.older_than, guard.clock.wall())
         if args.vacuum and hasattr(guard.store, "vacuum"):
             guard.store.vacuum()
@@ -513,7 +582,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         except Exception:
             pass
     parser = build_parser()
-    args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
+    try:
+        args = parser.parse_args(list(sys.argv[1:] if argv is None else argv))
+    except UsageError as exc:
+        # `--calls 0` 같은 경계, 필수 인자 누락: argparse의 2가 아니라 CG 계약의 1.
+        sys.stderr.write(f"{exc.code}: {exc.message}\n")
+        return exc.exit_code
     if not getattr(args, "command", None):
         parser.print_help()
         return EXIT_USAGE

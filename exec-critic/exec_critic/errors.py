@@ -73,6 +73,7 @@ def _table():
     for code in (
         "V_FROZEN_MODIFIED",
         "V_FROZEN_MISSING",
+        "V_FROZEN_UNREADABLE",
         "V_TEST_SUBSTITUTED",
         "V_FROZEN_RENAMED",
         "V_FROZEN_MODIFIED_DURING_RUN",
@@ -94,6 +95,8 @@ def _table():
 
     # harness state
     codes["E_INTERNAL"] = EXIT_INTERNAL
+    codes["E_IO"] = EXIT_USAGE
+    codes["E_NOT_FROZEN"] = EXIT_USAGE
     for code in (
         "E_BUNDLE_MISSING",
         "E_BUNDLE_TAMPERED",
@@ -148,6 +151,9 @@ WARNINGS = frozenset(
         "W_WIDE_EDITABLE",
         "W_USERSITE_EXPOSED",
         "W_REPORT_FORGERY_RISK",
+        "W_PASS_STALE",
+        "W_PASS_UNVERIFIED",
+        "W_PASS_REVERIFIED",
         "W_INVENTORY_DEPTH",
         "W_PYTEST_BETA",
         "W_BYO_JSON",

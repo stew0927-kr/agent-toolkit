@@ -48,6 +48,11 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--test-report", help="외부에서 만든 테스트 결과 JSON")
     check.add_argument("--no-isolation", action="store_true", help="격리 없이 테스트 실행 (trustworthy=false)")
     check.add_argument("--isolation-report", help="기록된 격리 결과 JSON")
+    check.add_argument(
+        "--trust-report",
+        action="store_true",
+        help="--test-report/--isolation-report 파일을 신뢰해 trustworthy 산정에 포함 (기본: 판정만 반영)",
+    )
     check.add_argument("--done-file", help="완료 선언 파일 (기본: DONE.md)")
     check.add_argument("--json", dest="json_path", help="JSON 리포트 저장 경로")
     check.add_argument("--markdown", dest="markdown_path", help="Markdown 리포트 저장 경로")
@@ -71,6 +76,8 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--freeze", action="store_true", help="FROZEN.json 재생성 (의도적 변경 시)")
     ev.add_argument("--strict", action="store_true", help="미해결 케이스가 있으면 exit 20")
     ev.add_argument("--quiet", action="store_true")
+
+    sub.add_parser("version", help="버전 출력")
     return parser
 
 
@@ -78,17 +85,24 @@ def _error(message: str) -> None:
     print(f"merge-gate: {message}", file=sys.stderr)
 
 
-def _load_isolation_report(path: str | Path) -> IsolationResult | None:
+def _load_isolation_report(path: str | Path, *, trusted: bool = False) -> IsolationResult | None:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ConfigError(f"cannot read isolation report {path}: {exc}") from exc
-    if "executed" in data and not data.get("executed"):
+    if not isinstance(data, dict):
+        raise ConfigError(
+            f"isolation report must be a JSON object, got {type(data).__name__}: {path}"
+        )
+    if "executed" in data and not _truthy(data.get("executed")):
         return None
     if "status" in data and "executed" not in data:
-        return isolation_from_record(data)
+        result = isolation_from_record(data)
+        if result is not None:
+            result.trusted = trusted
+        return result
     record = {
-        "status": "ok" if data.get("ok") else "contaminated",
+        "status": "ok" if _truthy(data.get("ok")) else "contaminated",
         "layers": data.get("layers", {}),
         "violations": data.get("violations", []),
         "notes": data.get("notes", []),
@@ -98,8 +112,18 @@ def _load_isolation_report(path: str | Path) -> IsolationResult | None:
         result.returncode = data.get("returncode")
         result.stdout_tail = str(data.get("stdout_tail", ""))
         result.stderr_tail = str(data.get("stderr_tail", ""))
-        result.command = list(data.get("command", []))
+        command = data.get("command", [])
+        result.command = [str(c) for c in command] if isinstance(command, list) else []
+        result.trusted = trusted
     return result
+
+
+def _truthy(value: Any) -> bool:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "ok"}
+    return bool(value)
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -122,27 +146,27 @@ def cmd_check(args: argparse.Namespace) -> int:
         content_root=args.content_root,
     )
 
+    trusted_reports = bool(args.trust_report)
     isolation: IsolationResult | None = None
     if args.test_report:
-        tests = load_test_report(args.test_report)
+        tests = load_test_report(args.test_report, trusted=trusted_reports)
         if args.isolation_report:
-            isolation = _load_isolation_report(args.isolation_report)
+            isolation = _load_isolation_report(args.isolation_report, trusted=trusted_reports)
         elif args.test_command:
             isolation = run_in_place(repo, args.test_command, config) if args.no_isolation else run_isolated(repo, args.test_command, config)
     elif args.test_command:
         isolation = run_in_place(repo, args.test_command, config) if args.no_isolation else run_isolated(repo, args.test_command, config)
         tests = summary_from_isolation(isolation)
     elif args.isolation_report:
-        isolation = _load_isolation_report(args.isolation_report)
+        isolation = _load_isolation_report(args.isolation_report, trusted=trusted_reports)
         if isolation and isolation.returncode is not None:
             tests = parse_test_output(isolation.returncode, isolation.stdout_tail, isolation.stderr_tail)
+            tests.trusted = trusted_reports
         else:
             tests = TestSummary(executed=False)
     else:
         tests = TestSummary(executed=False)
 
-    if args.isolation_report:
-        isolation = _load_isolation_report(args.isolation_report)
     done = check_done(repo, config, args.done_file)
     result = evaluate(
         repo=repo,
@@ -255,6 +279,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     try:
+        if args.command == "version":
+            print("merge-gate 1.0.0")
+            return 0
         if args.command == "check":
             return cmd_check(args)
         if args.command == "isolate":
@@ -271,6 +298,11 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     except OSError as exc:
         _error(str(exc))
+        return 3
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        # A malformed report or eval fixture must end with a clean code, not a
+        # traceback that looks like a gate crash.
+        _error(f"internal error: {type(exc).__name__}: {exc}")
         return 3
 
 

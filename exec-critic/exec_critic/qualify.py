@@ -68,6 +68,24 @@ def check_scope(bundle, repo):
     return info
 
 
+PYC_IGNORE_SUFFIXES = (".pyc", ".pyo")
+PYC_IGNORE_DIRS = ("__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
+                   ".tox", ".venv", "venv", ".ec-tmp")
+
+
+def is_generated_path(rel):
+    """A file git reports but the harness itself never tracks (audit EC-05).
+
+    Running the tests once writes ``__pycache__`` files; without a matching
+    ``.gitignore`` they used to make ``qualify`` fail with ``Q_BASE_DIRTY`` on a
+    tree the developer never edited.
+    """
+    parts = rel.split("/")
+    if any(part in PYC_IGNORE_DIRS for part in parts[:-1]):
+        return True
+    return rel.endswith(PYC_IGNORE_SUFFIXES)
+
+
 def check_source_clean(repo, bundle, frozen_files):
     changed = diffscan.git_status(repo)
     allowed = set(bundle.frozen_paths) | set(frozen_files) | set(bundle.excluded_paths)
@@ -75,6 +93,8 @@ def check_source_clean(repo, bundle, frozen_files):
     for entry in changed:
         rel = entry["path"]
         if rel.startswith(".exec-critic/") or rel == ".exec-critic":
+            continue
+        if is_generated_path(rel):
             continue
         if rel in allowed:
             continue
@@ -115,8 +135,9 @@ def basic_toolchain():
 def probe_toolchain(bundle, sandbox_obj, repo):
     if bundle.framework != "pytest":
         return basic_toolchain()
-    env = dict(os.environ)
-    return sandbox.toolchain_probe(sandbox_obj, env, os.path.basename(sandbox_obj.root))
+    # No environment is handed over: the probe builds its own whitelist env and
+    # runs outside the repository (audit E-2).
+    return sandbox.toolchain_probe(sandbox_obj, None, os.path.basename(sandbox_obj.root))
 
 
 def _artifacts_to_state(state_dir, run_id, execution):

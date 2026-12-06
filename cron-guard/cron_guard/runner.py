@@ -215,6 +215,8 @@ def run_wrapped(
     stdout_tail_bytes: int = 4096,
     stderr_tail_bytes: int = 4096,
     now: Optional[datetime] = None,
+    allow_overlap: bool = False,
+    reclaim_after_sec: Optional[int] = None,
 ) -> RunOutcome:
     """작업 실행을 원장에 기록한다. 종료 코드는 감싼 명령의 것을 따른다."""
     job = ledger.require_job(job_id)
@@ -240,8 +242,19 @@ def run_wrapped(
     if timeout is not None and timeout <= 0:
         raise ConfigError("timeout은 0보다 커야 합니다")
 
+    if cwd is not None and not os.path.isdir(cwd):
+        # Without this check a missing working directory is reported as
+        # "command not found" (exit 127) and pollutes the run ledger.
+        raise ConfigError(f"작업 디렉터리가 없습니다: {cwd}")
+
     start_dt = now or utcnow()
-    run_id = ledger.start_run(job_id, trigger=trigger, now=iso(start_dt))
+    run_id = ledger.start_run(
+        job_id,
+        trigger=trigger,
+        now=iso(start_dt),
+        allow_overlap=allow_overlap,
+        reclaim_after_sec=reclaim_after_sec,
+    )
     started = time.monotonic()
     exit_code, stdout, stderr, timed_out, error = execute(
         command, shell=use_shell, cwd=cwd, env=env, timeout=timeout
@@ -250,9 +263,26 @@ def run_wrapped(
     finished = iso(utcnow())
 
     artifacts = collect_artifacts(artifact_patterns, base_dir=cwd)
-    effective_done_line = done_line if done_line is not None else job["done_line"]
+    requested_done_line = done_line if done_line is not None else job["done_line"]
+    # An expected completion marker is evidence only if the command actually
+    # printed it; copying the configured string into the ledger made a run
+    # that never printed it look "done".
+    output_text = (stdout or b"") + b"\n" + (stderr or b"")
+    effective_done_line: Optional[str] = None
+    if requested_done_line:
+        needle = str(requested_done_line)
+        if needle in output_text.decode("utf-8", "replace"):
+            effective_done_line = needle
 
-    final_exit = EXIT_TIMEOUT if timed_out else int(exit_code if exit_code is not None else EXIT_NOT_EXECUTABLE)
+    signal_note: Optional[str] = None
+    if exit_code is not None and exit_code < 0:
+        # POSIX reports a signal death as -N; the shell convention (and this
+        # tool's documented contract) is 128 + N.
+        signal_number = -int(exit_code)
+        final_exit = 128 + signal_number
+        signal_note = f"signal {signal_number}"
+    else:
+        final_exit = EXIT_TIMEOUT if timed_out else int(exit_code if exit_code is not None else EXIT_NOT_EXECUTABLE)
     status = "success" if (not timed_out and error is None and final_exit == 0) else (
         "error" if (timed_out or error is not None) else "failed"
     )
@@ -262,6 +292,10 @@ def run_wrapped(
         f"out {len(stdout)}B",
         f"err {len(stderr)}B",
     ]
+    if requested_done_line and effective_done_line is None:
+        summary_bits.append("done_line missing from output")
+    if signal_note:
+        summary_bits.append(f"terminated by {signal_note}")
     if artifacts:
         found = len([item for item in artifacts if "sha256" in item])
         missing = len([item for item in artifacts if item.get("missing")])

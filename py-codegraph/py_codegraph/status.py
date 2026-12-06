@@ -18,7 +18,7 @@ PROBLEM_ORDER = ["S_SCHEMA_MISMATCH", "S_ENGINE_MISMATCH", "S_INDEX_INCOMPLETE",
                  "S_FTS_MISMATCH", "S_FK_VIOLATION", "S_PARSE_FAILED",
                  "S_UNRESOLVED_GAP", "S_CYCLE_HARD", "W_CYCLE_PACKAGE_INIT",
                  "W_UNINDEXED_RATIO", "W_ORPHAN_SYMBOLS", "W_RESOLVE_DEGRADED",
-                 "W_FTS_QUERY", "W_FTS_CHECK_SKIPPED"]
+                 "W_INDEX_MISSING", "W_FTS_QUERY", "W_FTS_CHECK_SKIPPED"]
 
 _REQUIRED_TABLES = {"files", "nodes", "imports", "bindings", "refs", "edges",
                     "unresolved", "nodes_fts"}
@@ -74,6 +74,11 @@ def status(root: str | None = None, db_path: str | None = None, *,
             problems.append(_problem("W_RESOLVE_DEGRADED", "warning",
                                      "resolve_limit=%s"
                                      % meta.get("resolve_limit", "?")))
+        missing_indexes = db.missing_indexes(con)
+        if missing_indexes:
+            problems.append(_problem("W_INDEX_MISSING", "warning",
+                                     "missing=%s (run status --repair or update)"
+                                     % ",".join(missing_indexes)))
         extract_gen = _int(meta.get("extract_generation"), 0)
         resolve_gen = _int(meta.get("resolve_generation"), 0)
         if extract_gen != resolve_gen:
@@ -125,7 +130,8 @@ def status(root: str | None = None, db_path: str | None = None, *,
                                      % cycles["counts"]["package_init"]))
         freshness = _freshness(con, root, deep=deep, problems=problems,
                               warnings=warnings)
-        unindexed = _unindexed_ratio(con, root, problems, warnings)
+        unindexed = _unindexed_ratio(con, root, problems, warnings,
+                                     scanned=freshness.pop("_scanned", None))
         orphan_info = _orphans(con, orphans)
         if orphan_info["count"]:
             problems.append(_problem("W_ORPHAN_SYMBOLS", "warning",
@@ -253,7 +259,11 @@ def _fts_ok(con) -> tuple[bool, str | None]:
 
 def _freshness(con, root: str | None, *, deep: bool, problems: list,
                warnings: list | None = None) -> dict:
-    """Compare disk files with indexed rows."""
+    """Compare disk files with indexed rows.
+
+    The scan it performs is handed to ``_unindexed_ratio`` through the
+    ``_scanned`` key so the tree is walked once per ``status`` (audit PC-05).
+    """
     result = {"added": 0, "changed": 0, "deleted": 0, "scanned": 0, "ignored": 0}
     if not root:
         meta_root = con.execute("SELECT value FROM meta WHERE key='root_realpath'"
@@ -263,6 +273,7 @@ def _freshness(con, root: str | None, *, deep: bool, problems: list,
         return result
     files, scan_warnings = scan(root, include_tests=db.meta_int(
         con, "include_tests", 1) == 1)
+    result["_scanned"] = files
     _add_scan_warnings(scan_warnings, warnings)
     result["scanned"] = len(files)
     result["ignored"] = len(scan_warnings)
@@ -275,7 +286,11 @@ def _freshness(con, root: str | None, *, deep: bool, problems: list,
         if scanned is None:
             stale.append("missing:" + relpath)
             continue
-        if deep:
+        # Content hashing is the default: size+mtime alone misses an edit that
+        # keeps the length and restores the timestamp (audit P-1), and the
+        # scanner has already read and hashed the file. Only files too large to
+        # read fall back to the stat comparison.
+        if deep or scanned.sha256:
             changed = scanned.sha256 != row["sha256"]
         else:
             changed = (scanned.size != row["size"]
@@ -297,13 +312,16 @@ def _freshness(con, root: str | None, *, deep: bool, problems: list,
 
 
 def _unindexed_ratio(con, root: str | None, problems: list,
-                     warnings: list | None = None) -> float:
+                     warnings: list | None = None, scanned=None) -> float:
     """Count .py files on disk that are not indexed."""
     if not root or not os.path.isdir(root):
         return 0.0
-    files, scan_warnings = scan(root, include_tests=db.meta_int(
-        con, "include_tests", 1) == 1)
-    _add_scan_warnings(scan_warnings, warnings)
+    if scanned is None:
+        files, scan_warnings = scan(root, include_tests=db.meta_int(
+            con, "include_tests", 1) == 1)
+        _add_scan_warnings(scan_warnings, warnings)
+    else:
+        files = scanned
     if not files:
         return 0.0
     indexed = {row[0] for row in con.execute("SELECT relpath FROM files")}
@@ -372,6 +390,7 @@ def _repair(con, *, vacuum: bool) -> None:
         con.execute("DELETE FROM bindings WHERE file_id NOT IN (SELECT id FROM files)")
         con.execute("DELETE FROM imports WHERE target_file_id IS NOT NULL AND"
                     " target_file_id NOT IN (SELECT id FROM files)")
+        db.ensure_indexes(con)
         db.fts_rebuild(con)
         generation = db.meta_int(con, "extract_generation", 1)
         db.write_meta(con, "resolve_generation", generation)

@@ -48,6 +48,7 @@ GAP_CODES = (
     "CONSECUTIVE_FAILURES",
     "RUN_STUCK",
     "NEW_JOB_DISABLED",
+    "W_ID_REUSED",
 )
 PENDING_CODE = "FIRST_RUN_PENDING"
 
@@ -437,7 +438,9 @@ def evaluate_job(
             issues.append(
                 Issue(
                     "RUN_STUCK",
-                    "warn",
+                    # Running past its own deadline means the job is not
+                    # producing results; a warn was hidden in the board.
+                    "critical",
                     job["job_id"],
                     f"running 상태가 {humanize_sec(running_for)}째 (기한 {humanize_sec(deadline)})",
                     {"running_since": iso(started), "running_sec": running_for},
@@ -487,6 +490,14 @@ def check_jobs(
     return health
 
 
+def _similar(a: Optional[str], b: Optional[str]) -> bool:
+    left = (a or "").strip().lower()
+    right = (b or "").strip().lower()
+    if not left or not right:
+        return True
+    return left == right or left in right or right in left
+
+
 def _find_new_job(
     ledger: Ledger, legacy: BeforeJob, item: Optional[dict[str, Any]]
 ) -> tuple[Optional[dict[str, Any]], str]:
@@ -497,6 +508,10 @@ def _find_new_job(
             return job, "plan-item"
     job = ledger.get_job(legacy.id)
     if job is not None:
+        # 같은 id라도 이름과 스케줄이 모두 다르면 다른 작업이 id를 재사용한
+        # 것일 수 있다 — "이관됨"으로 조용히 넘기면 안 된다.
+        if not _similar(job.get("name"), legacy.name) and not _similar(job.get("schedule"), legacy.schedule):
+            return job, "same-id-reused"
         return job, "same-id"
     for candidate in ledger.list_jobs():
         if candidate.get("migrated_from") == legacy.id:
@@ -542,6 +557,25 @@ def audit(
         job, match = _find_new_job(ledger, legacy, item)
         expected_first = item.get("expected_first_run_at") if item else None
         item_status = "matched" if job is not None else "missing"
+
+        if job is not None and match == "same-id-reused":
+            issues.append(
+                Issue(
+                    "W_ID_REUSED",
+                    "warn",
+                    job["job_id"],
+                    f"'{legacy.id}'와 같은 id의 작업이 있지만 이름·스케줄이 모두 다릅니다 "
+                    f"(legacy: {legacy.name!r}/{legacy.schedule!r}, "
+                    f"new: {job.get('name')!r}/{job.get('schedule')!r}) — id 재사용인지 확인하세요",
+                    {
+                        "legacy_id": legacy.id,
+                        "new_job_id": job["job_id"],
+                        "legacy_name": legacy.name,
+                        "new_name": job.get("name"),
+                        "match": match,
+                    },
+                )
+            )
 
         if job is None:
             if legacy.enabled:

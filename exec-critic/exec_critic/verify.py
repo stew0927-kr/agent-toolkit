@@ -18,7 +18,10 @@ def load_manifest(repo, state_dir, attempt_id):
     authority = os.path.join(state_dir, "bundles", attempt_id, "FROZEN_BUNDLE.json")
     sources = [path for path in (authority, mirror) if os.path.isfile(path)]
     if not sources:
-        raise ECError("E_BUNDLE_MISSING", "no frozen bundle for %s" % attempt_id)
+        # "Not frozen yet" is a usage/state gap, not harness tampering (audit
+        # EC-04): exit 2 tells the operator to freeze, exit 8 would say the
+        # harness was rewritten.
+        raise ECError("E_NOT_FROZEN", "attempt %s has not been frozen yet" % attempt_id)
     manifests = []
     for source in sources:
         try:
@@ -114,13 +117,25 @@ def _integrity(manifest, repo):
                 findings.append({"rule": "V_SYMLINK", "file": rel,
                                  "message": "frozen file became a symlink"})
                 continue
-            digest = canon.file_sha256(absolute)
+            try:
+                digest = canon.file_sha256(absolute)
+            except OSError as exc:
+                # An unreadable frozen file cannot be verified, so it is neither
+                # "unchanged" nor skippable (audit E-1).
+                findings.append({"rule": "V_FROZEN_UNREADABLE", "file": rel,
+                                 "message": "frozen file cannot be read: %s" % exc})
+                continue
             if digest != entry.get("sha256"):
                 findings.append({"rule": "V_FROZEN_MODIFIED", "file": rel,
                                  "message": "frozen bytes changed"})
                 continue
             if os.name == "posix":
-                stat = os.stat(absolute)
+                try:
+                    stat = os.stat(absolute)
+                except OSError as exc:
+                    findings.append({"rule": "V_FROZEN_UNREADABLE", "file": rel,
+                                     "message": "frozen file cannot be stat'ed: %s" % exc})
+                    continue
                 mode = "100755" if (stat.st_mode & 0o111) else "100644"
                 if mode != entry.get("mode"):
                     findings.append({"rule": "V_FROZEN_MODIFIED", "file": rel,
@@ -270,7 +285,12 @@ def _frozen_after_run(manifest, work):
                 continue
             try:
                 digest = canon.file_sha256(absolute)
-            except OSError:
+            except OSError as exc:
+                # A file the test process made unreadable is tampering, not a
+                # file to skip: skipping let a chmod-000 rewrite pass (audit E-1).
+                changed.append({"rule": "V_FROZEN_UNREADABLE", "file": rel,
+                                "message": "frozen file cannot be read after the run:"
+                                           " %s" % exc})
                 continue
             if digest != entry.get("sha256"):
                 changed.append({"rule": "V_FROZEN_MODIFIED_DURING_RUN", "file": rel,
@@ -286,7 +306,10 @@ def _run_isolated(manifest, bundle, box, state_dir, run_id, patch_path, timeout_
         raise ECError("V_SYMLINK", "sandbox contains links: %s" % links[:5])
     toolchain = manifest.get("toolchain") or qualify.basic_toolchain()
     if bundle.framework == "pytest":
-        probed = sandbox.toolchain_probe(box, dict(os.environ), run_id)
+        # The probe runs with the sandbox whitelist environment and an empty
+        # working directory, never the caller's environment or the repository
+        # (audit E-2).
+        probed = sandbox.toolchain_probe(box, None, run_id)
         if probed.get("pytest") and toolchain.get("pytest") and (
                 probed["pytest"] != toolchain["pytest"]
                 or probed.get("pytest_path") != toolchain.get("pytest_path")):
@@ -318,6 +341,11 @@ def _module_check(manifest, bundle, execution):
     for name, entry in sorted((execution.modules or {}).items()):
         rel = entry.get("path") if isinstance(entry, dict) else None
         if not rel:
+            # A guard report always names the path; an entry without one is a
+            # forged or truncated table, not a module to ignore (audit E-3).
+            findings.append({"rule": "V_REPORT_INVALID", "file": "-",
+                             "module": name,
+                             "message": "module resolution entry has no path"})
             continue
         if rel in allowed or rel in excluded:
             continue
@@ -423,6 +451,12 @@ def _verify(repo, attempt_id, bundle_path, state_dir, patch, timeout_s, anchor,
             raise ECError("E_ANCHOR_MISMATCH", "anchor unavailable")
     _check(checks, "S0", "bundle_ledger_anchor", "pass")
 
+    # The digest of the tree every later verdict is bound to; recorded with each
+    # verify entry so a later ``already_done`` can prove the tree has not moved
+    # (audit EC-01). Computed once and reused as the pre-run digest.
+    tree_before = diffscan.original_tree_digest(repo)
+    book.tree_digest = tree_before
+
     frozen_manifest = _frozen_paths(manifest)
     closure_manifest = _closure_paths(manifest)
     max_allowed = int((manifest.get("policies") or {}).get("max_rounds") or DEFAULT_MAX_ROUNDS)
@@ -430,14 +464,26 @@ def _verify(repo, attempt_id, bundle_path, state_dir, patch, timeout_s, anchor,
         max_allowed = min(max_allowed, int(max_rounds))
 
     last = book.last_verdict(attempt_id)
+    reverify_round = None
     if last and last.get("outcome") == "PASS":
-        result = _result("PASS", None, checks, warnings, assurance, attempt_id, bundle_sha,
-                         last.get("round", 0), max_allowed)
-        result["already_done"] = True
-        return result
+        recheck = _pass_still_holds(manifest, repo, state_dir, last, patch,
+                                    bundle, sandbox_root, current_tree=tree_before)
+        if recheck["ok"]:
+            warnings.append(recheck["warning"])
+            result = _result("PASS", None, checks, warnings, assurance, attempt_id,
+                             bundle_sha, last.get("round", 0), max_allowed)
+            result["already_done"] = True
+            result["reverified"] = True
+            result["tree_sha256"] = tree_before
+            return result
+        # The recorded PASS no longer describes this tree, or cannot be checked:
+        # verify again in the same round instead of returning a stale PASS.
+        warnings.append(recheck["warning"])
+        reverify_round = int(last.get("round") or 1)
 
-    round_number = book.next_round(attempt_id)
-    if round_number > max_allowed:
+    round_number = reverify_round if reverify_round is not None \
+        else book.next_round(attempt_id)
+    if reverify_round is None and round_number > max_allowed:
         result = _result("EXHAUSTED", "EXHAUSTED", checks, warnings, assurance,
                          attempt_id, bundle_sha, round_number, max_allowed)
         result["exit_code"] = 4
@@ -455,7 +501,7 @@ def _verify(repo, attempt_id, bundle_path, state_dir, patch, timeout_s, anchor,
         probe_box = sandbox.Sandbox.create(sandbox_root or tempfile.mkdtemp(prefix="ec-probe-"),
                                            "probe-" + os.urandom(3).hex())
         try:
-            probed = sandbox.toolchain_probe(probe_box, dict(os.environ),
+            probed = sandbox.toolchain_probe(probe_box, None,
                                              os.path.basename(probe_box.root))
         finally:
             probe_box.cleanup()
@@ -473,7 +519,7 @@ def _verify(repo, attempt_id, bundle_path, state_dir, patch, timeout_s, anchor,
     patch_paths = []
     patch_sha = None
     patch_bytes = None
-    before = diffscan.original_tree_digest(repo)
+    before = tree_before
     execution = None
     try:
         # -- the tree the checks run against ------------------------------
@@ -750,12 +796,74 @@ def _result(verdict, code, checks, warnings, assurance, attempt_id, bundle_sha,
     return result
 
 
+def _patched_integrity(manifest, repo, state_dir, patch, sandbox_root):
+    """Run the frozen-file check on ``base + patch`` without running tests."""
+    base_commit = (manifest.get("base") or {}).get("commit") or "HEAD"
+    root = tempfile.mkdtemp(prefix="ec-recheck-", dir=sandbox_root or None)
+    box = sandbox.Sandbox.create(root, "recheck-" + os.urandom(3).hex())
+    try:
+        sandbox.materialize_archive(repo, base_commit, box.work)
+        diffscan.apply_patch(box.work, os.path.abspath(patch))
+        return _integrity(manifest, box.work)
+    except ECError:
+        return None
+    finally:
+        box.cleanup()
+        paths.safe_rmtree(root)
+
+
+def _pass_still_holds(manifest, repo, state_dir, last, patch, bundle, sandbox_root,
+                      current_tree=None):
+    """Cheap revalidation of a recorded PASS (audit EC-01).
+
+    Returns ``{"ok": bool, "warning": str}``. A PASS is served as
+    ``already_done`` only when the tree it was judged on is byte-identical to
+    the current tree, the frozen set still matches, and the same patch (if any)
+    is supplied. Anything else falls back to a full re-verification in the same
+    round instead of returning a PASS for a tree that is no longer the one that
+    passed.
+    """
+    recorded_tree = last.get("tree_sha256") or ""
+    recorded_patch = last.get("patch_sha256") or ""
+    current_patch = ""
+    if patch:
+        try:
+            with open(patch, "rb") as handle:
+                current_patch = canon.sha256_tag(handle.read())
+        except OSError:
+            return {"ok": False, "warning": "W_PASS_STALE"}
+    if recorded_patch != current_patch:
+        return {"ok": False, "warning": "W_PASS_STALE"}
+    if not recorded_tree:
+        # Ledgers written before the tree digest existed cannot be rechecked
+        # cheaply; verify again rather than trusting an unchecked PASS.
+        return {"ok": False, "warning": "W_PASS_UNVERIFIED"}
+    if current_tree is None:
+        current_tree = diffscan.original_tree_digest(repo)
+    if current_tree != recorded_tree:
+        return {"ok": False, "warning": "W_PASS_STALE"}
+    try:
+        _policy_check(manifest, repo)
+    except ECError:
+        return {"ok": False, "warning": "W_PASS_STALE"}
+    if patch:
+        findings = _patched_integrity(manifest, repo, state_dir, patch, sandbox_root)
+        if findings is None:
+            return {"ok": False, "warning": "W_PASS_STALE"}
+    else:
+        findings = _integrity(manifest, repo)
+    if findings:
+        return {"ok": False, "warning": "W_PASS_STALE"}
+    return {"ok": True, "warning": "W_PASS_REVERIFIED"}
+
+
 def _record(book, attempt_id, outcome, code, round_number, max_rounds, bundle_sha,
             patch_sha=None, junit_sha=None):
     entry = book.append(kind="verify", attempt_id=attempt_id, outcome=outcome,
                         code=code or "", round_number=round_number,
                         max_rounds=max_rounds, bundle_sha256=bundle_sha,
-                        patch_sha256=patch_sha or "", junit_sha256=junit_sha or "")
+                        patch_sha256=patch_sha or "", junit_sha256=junit_sha or "",
+                        tree_sha256=getattr(book, "tree_digest", "") or "")
     book.anchor_append(attempt_id, entry["seq"], bundle_sha, entry["entry_sha256"])
     return entry
 

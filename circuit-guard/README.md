@@ -112,6 +112,9 @@ circuit-guard selftest                # 내장 40 시나리오
 | **부작용 중복** | 재시도는 멱등일 때만 안전 | `max_attempts>1`에 `--idempotent` 강제 |
 | **429** | "지금 과하다"는 신호일 뿐 부작용 여부는 모른다 | 멱등 선언 + `Retry-After` 준수 |
 | **네트워크 FS** | WAL은 NFS/SMB에서 잠금이 깨질 수 있다 | `doctor` 경고, 로컬 디스크만 |
+| **lease 반납 시점** | lease 모드는 반납을 `task.complete` **직전**(함수 반환 시)에 한다. 완료 직후의 다음 호출이 `bulkhead_full`로 새지 않게 하려는 의도된 맞바꿈이며, 그 짧은 창에는 프로세스 간 실행 수가 상한을 아주 조금 넘을 수 있다(G-3) | lease는 `count` 상한이 아니라 "폭주 방지"로 보고, 엄격한 상한은 워커 프로세스 수로 관리 |
+| **버려진 half-open 프로브** | 프로브 도중 워커가 죽으면 만료 sweep이 실패로 집계해 열림 시간이 늘어난다(최대 600초)(G-4) | `trip_count`·이벤트로 확인하고 `reset`으로 되돌린다 |
+| **capture 메모리** | `--capture`는 자식 출력을 전부 받은 뒤 64KB로 자른다. 수 GB를 뿜는 자식이면 그 전에 메모리가 늘어난다(CIG-07) | 큰 출력은 자식이 직접 파일로 쓰게 하고 capture를 쓰지 않는다 |
 
 ## 명령
 
@@ -121,16 +124,23 @@ doctor | bench | selftest | export | prune | config show|validate
 ```
 
 `--json`은 정규 JSON(키 정렬·float 6자리)을 stdout에만 씁니다. 진단은 stderr.
+`run`은 기본적으로 자식의 stdout/stderr를 그대로 흘려보냅니다(`--quiet-child`로 끔, `--json`일 때는
+JSON 순도를 위해 자동으로 끔). `--timeout`만 주고 `--slow-after`를 생략하면 slow 임계값이
+`timeout/2`로 따라가며 `CG-W103`을 남깁니다. `prune --older-than`은 음수를 거부하고,
+`0`(전부 삭제)은 `--yes`가 있어야 실행합니다. 사용법 오류는 이 도구의 계약대로 **exit 1**입니다.
 `python -m circuit_guard`도 같습니다.
 
 ## 개발
 
 ```bash
-python3 -m unittest discover -s tests -t . -v     # 136 tests
+python3 -m unittest discover -s tests -t . -v     # 167 tests
 ./bin/circuit-guard selftest                      # 40/40
 ./bin/circuit-guard bench --store sqlite --calls 2000
 ```
 
 - Python 3.10/3.12, Linux/Windows. `assert` 문 0, 외부 패키지 0.
+- `Guard`는 `close()` 없이 버려져도 finalizer가 워커 풀을 닫고, 살아 있는 풀은 `atexit`에서 정리한다
+  (`bulkhead.open_pool_count()`로 확인). `selftest`는 시나리오마다 만든 Guard를 닫으므로 40개를
+  돌려도 스레드가 남지 않는다(감사 G-1/CIG-02).
 - 계약·설계: `docs/PLAN.md`(v2.1), 구현 지도: `docs/ARCHITECTURE.md`.
 - 시각판정은 `Clock` 주입(테스트는 `ManualClock`), 난수는 `random.Random(seed)`.

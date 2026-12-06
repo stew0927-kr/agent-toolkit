@@ -225,17 +225,20 @@ class EvaluateTests(unittest.TestCase):
         self.assertFalse(result.tests_passed)
         self.assertFalse(result.merge_ready)
 
-    def test_isolation_missing_keeps_merge_ready_but_not_trustworthy(self):
+    def test_isolation_missing_blocks_merge_ready(self):
+        # A merge-ready release must have run the 4-layer isolation: an exit
+        # code is not evidence that the verification was uncontaminated.
         result = make_result(isolation=None)
         self.assertEqual(result.verdict, "WARN")
-        self.assertTrue(result.merge_ready)
+        self.assertFalse(result.merge_ready)
         self.assertFalse(result.trustworthy)
         self.assertTrue(any("isolation" in r for r in result.reasons))
 
-    def test_isolation_in_place(self):
+    def test_isolation_in_place_blocks_merge_ready(self):
         isolation = IsolationResult(executed=True, ok=True, in_place=True, layers={})
         result = make_result(isolation=isolation)
         self.assertEqual(result.verdict, "WARN")
+        self.assertFalse(result.merge_ready)
         self.assertFalse(result.trustworthy)
 
     def test_contaminated_isolation_blocks(self):

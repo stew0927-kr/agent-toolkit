@@ -27,6 +27,14 @@ def verify_lines(result):
                                           (check.get("status") or "").upper()))
     for warning in result.get("warnings") or []:
         lines.append("  warn %s" % warning)
+    assurance = result.get("assurance") or {}
+    if assurance:
+        # The assurance block is part of the verdict, not a hidden extra: a
+        # consumer that reads only the checks should still see what the tool
+        # does *not* guarantee (audit E-4).
+        lines.append("  assurance network=%s in_process_forgery=%s anchor=%s" % (
+            assurance.get("network"), assurance.get("in_process_forgery"),
+            assurance.get("anchor")))
     return lines
 
 

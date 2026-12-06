@@ -4,7 +4,8 @@ from __future__ import annotations
 
 __all__ = [
     "SCHEMA_VERSION", "ENGINE_VERSION", "DDL_STATEMENTS", "TRIGGER_STATEMENTS",
-    "connect", "create_schema", "probe_fts5", "check_schema", "read_meta",
+    "connect", "create_schema", "ensure_indexes", "missing_indexes", "probe_fts5",
+    "check_schema", "read_meta",
     "fts_doc_ids", "fts_doc_ids_ok",
     "write_meta", "meta_int", "transaction", "upsert_file", "file_id_for",
     "count", "fts_rebuild", "fts_integrity_check", "table_names",
@@ -122,6 +123,7 @@ DDL_STATEMENTS = [
 )""",
     "CREATE INDEX IF NOT EXISTS bindings_lookup ON bindings(file_id, scope, name)",
     "CREATE INDEX IF NOT EXISTS bindings_name   ON bindings(name)",
+    "CREATE INDEX IF NOT EXISTS bindings_target ON bindings(target_node_id)",
     """CREATE TABLE IF NOT EXISTS refs (
   id            INTEGER PRIMARY KEY,
   file_id       INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
@@ -274,6 +276,49 @@ def create_schema(con) -> None:
         con.execute(statement)
     for statement in TRIGGER_STATEMENTS:
         con.execute(statement)
+
+
+def ensure_indexes(con) -> list[str]:
+    """Create any index added after a database was first built (A: PC-01).
+
+    ``create_schema`` only runs on ``init``; an index introduced by a later
+    version therefore has to be added to existing databases. Statements are
+    idempotent (``IF NOT EXISTS``), so this is safe to call on every write
+    connection. Returns the names of indexes that were missing.
+    """
+    created: list[str] = []
+    existing = {row[0] for row in con.execute(
+        "SELECT name FROM sqlite_master WHERE type='index'")}
+    for statement in DDL_STATEMENTS:
+        text = statement.lstrip()
+        if not text.upper().startswith("CREATE INDEX"):
+            continue
+        parts = statement.split()
+        try:
+            name = parts[parts.index("EXISTS") + 1]
+        except (ValueError, IndexError):  # pragma: no cover - malformed DDL
+            continue
+        if name in existing:
+            continue
+        con.execute(statement)
+        created.append(name)
+    return created
+
+
+def missing_indexes(con) -> list[str]:
+    """Return the index names from the current DDL that the database lacks."""
+    existing = {row[0] for row in con.execute(
+        "SELECT name FROM sqlite_master WHERE type='index'")}
+    wanted: list[str] = []
+    for statement in DDL_STATEMENTS:
+        if not statement.lstrip().upper().startswith("CREATE INDEX"):
+            continue
+        parts = statement.split()
+        try:
+            wanted.append(parts[parts.index("EXISTS") + 1])
+        except (ValueError, IndexError):  # pragma: no cover - malformed DDL
+            continue
+    return [name for name in wanted if name not in existing]
 
 
 def table_names(con) -> set[str]:

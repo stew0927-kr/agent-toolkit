@@ -70,7 +70,8 @@ tokens/<attempt_id>.token
 | PYTHONPATH | 사용자 site 경로 1개(필요 시) + `${SANDBOX}/runner` 1개 |
 | nonce | POSIX 상속 fd(`--nonce-fd`), Windows handle, 폴백 argv |
 | 종료 | 프로세스 그룹 `SIGTERM` → 3초 → `SIGKILL` (Windows `taskkill /T`) |
-| 무결성 | 실행 전후 원본 트리 해시 비교 |
+| 무결성 | 실행 전후 원본 트리 해시 비교 · 읽을 수 없는 동결 파일은 `V_FROZEN_UNREADABLE` |
+| 툴체인 프로브 | 샌드박스 화이트리스트 env + 빈 cwd + `-P`(3.11+) — 저장소의 `pytest.py`가 실제 패키지를 가릴 수 없다 |
 
 ## 6. 판정 L3의 정본
 
@@ -96,8 +97,22 @@ tokens/<attempt_id>.token
 
 ## 8. 테스트 전략
 
-- `tests/` 127개 unittest: 단위(canon·paths·proc·judge·bypass·ledger) + 파이프라인(qualify·
+- `tests/` 179개 unittest(1차 교차검증 회귀 15건 포함): 단위(canon·paths·proc·judge·bypass·ledger) + 파이프라인(qualify·
   freeze·verify·cli) + 스타일(`assert` 0·stdlib만).
 - `evals/cases/` 73 동결 코퍼스: weak/strong/verify/tamper/bypass/state/limits.
   `selftest`는 실제 파이프라인을 돌려 기대 코드·종료 코드를 비교하고
   `false_accept_rate`·`false_pass_rate`가 0.0이어야 한다.
+
+## 9. 1차 교차검증(A/B) 반영
+
+| 항목 | 내용 |
+|---|---|
+| PASS 재사용(EC-01) | verify 원장 항목마다 `tree_sha256`을 남기고, `already_done`은 ① 같은 `--patch` 해시 ② 현재 트리 해시 일치 ③ 동결·정책 해시 재확인을 모두 통과할 때만 `reverified: true`로 재사용한다. 하나라도 어긋나면 **같은 라운드에서 전체 재검증**하고 `W_PASS_STALE`/`W_PASS_UNVERIFIED`를 남긴다. |
+| 읽기 불가 동결 파일(E-1) | `_integrity`·`_frozen_after_run`의 `OSError`를 건너뛰지 않고 `V_FROZEN_UNREADABLE`(exit 7)로 기록한다. `chmod 000`으로 변조를 숨길 수 없다. |
+| 툴체인 프로브(E-2) | `toolchain_probe`는 인자로 받은 환경을 쓰지 않고 화이트리스트 env로만 실행하며, cwd는 샌드박스 `tmp`(빈 디렉터리)다. 3.11+에서는 `-P`로 cwd를 `sys.path`에서 제외한다. 사용자 site 순회 시에도 HOME만 추가한다. |
+| 리포트 모듈 표(E-3) | `path` 없는 모듈 항목은 무시하지 않고 `V_REPORT_INVALID`다. |
+| CLI 최후 catch(EC-02) | `OSError` → `E_IO`(2), 그 밖의 예외 → `E_INTERNAL`(3). `--json`이면 오류 봉투를 출력한다. traceback·exit 1 없음. |
+| 인자 경계(EC-03) | `--max-rounds`(1~100), `--expires`(1~3650), `--repeat`(1~20), `--timeout`(1~86400)을 argparse 단계에서 거부한다(exit 2). |
+| 미동결 상태(EC-04) | 동결 전 `verify`/`audit`/`status`는 `E_NOT_FROZEN`(exit 2)이다. `E_BUNDLE_MISSING`(8)은 "변조"로 남긴다. |
+| 생성물(E-05) | `Q_BASE_DIRTY`는 `__pycache__`·`*.pyc`·`.pytest_cache` 등 하네스가 만드는 경로를 무시한다. |
+| assurance 표시(E-4) | `verify` 텍스트 출력 끝에 `assurance network=… in_process_forgery=… anchor=…`를 항상 표시한다. 네트워크·프로세스 내부 위조는 여전히 보증 밖(advisory)이다. |

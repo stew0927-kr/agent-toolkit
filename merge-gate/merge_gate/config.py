@@ -7,9 +7,30 @@ import json
 from pathlib import Path
 from typing import Any, Mapping
 
+from .globmatch import matches
+
 
 class ConfigError(ValueError):
     """Raised when a configuration file is unreadable or invalid."""
+
+
+#: The gate's own configuration file. It is written by whoever is checked, so
+#: changes to it never qualify for the fixture exemption and are reported.
+GATE_CONFIG_FILE = "merge-gate.json"
+
+#: Sample paths used to recognise a fixture pattern that exempts everything.
+_CATCH_ALL_SAMPLES = ("a.py", "deep/b.py", "deep/er/c.txt", "README.md")
+
+
+def is_catch_all_pattern(pattern: str) -> bool:
+    """True when *pattern* matches essentially every repository path."""
+    text = str(pattern).strip()
+    if text in ("", "/", "*", "**", "**/*", "**/**", "/*", "**/"):
+        return True
+    try:
+        return all(matches(sample, text) for sample in _CATCH_ALL_SAMPLES)
+    except (ValueError, TypeError):
+        return True
 
 
 DEFAULT_CONFIG: dict[str, Any] = {
@@ -118,6 +139,16 @@ def validate_config(config: Mapping[str, Any]) -> None:
         values = config.get(key, [])
         if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
             problems.append(f"{key}: must be a list of strings")
+    fixtures = config.get("fixture_paths", [])
+    if isinstance(fixtures, list):
+        for pattern in fixtures:
+            if not isinstance(pattern, str):
+                continue
+            if is_catch_all_pattern(pattern):
+                problems.append(
+                    f"fixture_paths: pattern {pattern!r} matches every path; "
+                    "a fixture exemption must name the fixture directory"
+                )
     isolation = config.get("isolation", {})
     if isinstance(isolation, dict):
         if not isinstance(isolation.get("env_allow", []), list):
@@ -141,9 +172,15 @@ def load_config(
     if path:
         config_path = Path(path)
     elif repo:
-        candidate = Path(repo) / "merge-gate.json"
+        candidate = Path(repo) / GATE_CONFIG_FILE
         if candidate.is_file():
             config_path = candidate
+    config_relative: str | None = None
+    if config_path is not None and repo is not None:
+        try:
+            config_relative = config_path.resolve().relative_to(Path(repo).resolve()).as_posix()
+        except (OSError, ValueError):
+            config_relative = None
     if config_path is not None:
         if not config_path.is_file():
             raise ConfigError(f"config file not found: {config_path}")
@@ -157,4 +194,9 @@ def load_config(
     if overrides:
         config = deep_merge(config, overrides)
     validate_config(config)
+    # Runtime-only metadata: the checked repo's own gate files. Kept out of
+    # the documented schema (leading underscore) so config validation and the
+    # JSON report stay unchanged.
+    config["_gate_config_file"] = config_relative
+    config["_gate_done_file"] = str(config.get("done_line_file", "DONE.md"))
     return config

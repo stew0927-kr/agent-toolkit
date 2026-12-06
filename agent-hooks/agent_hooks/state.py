@@ -34,9 +34,62 @@ def state_file(state_dir: str | os.PathLike[str], session_id: str | None, suffix
     return os.path.join(str(state_dir), key + suffix)
 
 
+def _pid_alive(pid: int) -> bool:
+    """Best-effort liveness check for a lock holder.
+
+    On Windows ``os.kill(pid, 0)`` would *terminate* the process, so the Win32
+    API is used there instead. Anything unknown counts as alive: never steal a
+    lock we cannot prove is dead.
+    """
+    if pid <= 0:
+        return False
+    if os.name == "nt":  # pragma: no cover - Windows 전용
+        try:
+            import ctypes
+
+            kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            handle = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+            if not handle:
+                return bool(kernel32.GetLastError() == 5)  # ACCESS_DENIED: it exists
+            try:
+                code = ctypes.c_ulong()
+                ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+                return bool(ok) and code.value == 259  # STILL_ACTIVE
+            finally:
+                kernel32.CloseHandle(handle)
+        except Exception:  # noqa: BLE001 - unknown means alive
+            return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except (OSError, ValueError, AttributeError):
+        return True
+    return True
+
+
+def _lock_holder_alive(lock_path: str) -> bool:
+    try:
+        raw = Path(lock_path).read_text(encoding="ascii", errors="replace").strip()
+    except OSError:
+        return True
+    first = raw.split()[0] if raw else ""
+    try:
+        pid = int(first)
+    except ValueError:
+        return True
+    return _pid_alive(pid)
+
+
 @contextmanager
-def file_lock(target: str | os.PathLike[str], timeout: float = 2.0, stale: float = 10.0) -> Iterator[None]:
+def file_lock(target: str | os.PathLike[str], timeout: float = 2.0, stale: float = 30.0) -> Iterator[None]:
     """`<target>.lock`을 O_CREAT|O_EXCL로 잡는다. 오래된 락은 stale로 보고 제거.
+
+    A lock is only stolen when it is older than ``stale`` *and* its recorded
+    PID is gone. The old rule (mtime only, 10 s) could steal a lock from a hook
+    still writing, losing the read/modify/write the lock exists to protect.
 
     Windows에서는 이미 다른 프로세스가 연 락 파일에 O_EXCL을 걸면 EEXIST가 아니라
     EACCES(PermissionError)가 온다. 한 스레드가 락을 지우는 중(delete pending)이면
@@ -58,12 +111,13 @@ def file_lock(target: str | os.PathLike[str], timeout: float = 2.0, stale: float
                 age: float | None = time.time() - os.path.getmtime(lock_path)
             except OSError:
                 age = None
-            if age is not None and age > stale:
+            if age is not None and age > stale and not _lock_holder_alive(lock_path):
                 try:
                     os.unlink(lock_path)
                 except OSError:
                     pass
                 continue
+
             if time.monotonic() > deadline:
                 if age is None and isinstance(exc, PermissionError):
                     raise StateError(f"상태 락 파일을 만들 수 없습니다: {lock_path} ({exc})") from exc
@@ -72,7 +126,7 @@ def file_lock(target: str | os.PathLike[str], timeout: float = 2.0, stale: float
     try:
         if fd is not None:
             try:
-                os.write(fd, str(os.getpid()).encode("ascii"))
+                os.write(fd, f"{os.getpid()} {time.time():.3f}".encode("ascii"))
             except OSError:
                 pass
         yield

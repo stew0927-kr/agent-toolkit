@@ -97,6 +97,7 @@ def init_index(root: str, db_path: str | None = None, *, force: bool = False,
     con = db.connect(path, check=False)
     try:
         db.create_schema(con)
+        db.ensure_indexes(con)
         _write_meta(con, root, path, full=True)
         files, warnings = scan(root, excludes=excludes, include_tests=include_tests,
                                max_file_bytes=max_file_bytes)
@@ -252,6 +253,7 @@ def update_index(root: str, db_path: str | None = None, *, check_only: bool = Fa
     con = db.connect(path, check=False)
     try:
         db.check_schema(con)
+        db.ensure_indexes(con)
         report = UpdateReport()
         report.dry_run = check_only
         files, warnings = scan(root, excludes=excludes, include_tests=include_tests,

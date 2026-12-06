@@ -29,6 +29,10 @@ class TestSummary:
     skipped: int | None = None
     isolated: bool = True
     output_tail: str = ""
+    #: False when the numbers came from a file someone else wrote
+    #: (``--test-report``). Such a report may inform the verdict but never
+    #: grants ``trustworthy`` without ``--trust-report``.
+    trusted: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -40,6 +44,7 @@ class TestSummary:
             "errors": self.errors,
             "skipped": self.skipped,
             "isolated": self.isolated,
+            "trusted": self.trusted,
         }
 
 
@@ -160,33 +165,87 @@ def summary_from_isolation(result: IsolationResult) -> TestSummary:
     return summary
 
 
-def summary_from_report(data: dict[str, Any]) -> TestSummary:
+_TRUE_STRINGS = {"true", "1", "yes", "y", "pass", "passed"}
+_FALSE_STRINGS = {"false", "0", "no", "n", "fail", "failed"}
+
+
+def _as_bool(value: Any, field: str) -> bool | None:
+    """Strict boolean: only a real bool or an unambiguous literal string.
+
+    ``bool("false")`` is ``True``, which turned ``{"passed": "false"}`` into a
+    merge-ready release. Unknown types are a report error (exit 2), not a pass.
+    """
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        if value in (0, 1):
+            return bool(value)
+        raise ConfigError(f"test report field {field!r} must be a boolean, got {value!r}")
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in _TRUE_STRINGS:
+            return True
+        if text in _FALSE_STRINGS:
+            return False
+    raise ConfigError(f"test report field {field!r} must be a boolean, got {value!r}")
+
+
+def _as_int(value: Any, field: str) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ConfigError(f"test report field {field!r} must be an integer, got a boolean")
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        if value.is_integer():
+            return int(value)
+        raise ConfigError(f"test report field {field!r} must be an integer, got {value!r}")
+    if isinstance(value, str):
+        try:
+            return int(value.strip())
+        except ValueError as exc:
+            raise ConfigError(f"test report field {field!r} must be an integer, got {value!r}") from exc
+    raise ConfigError(f"test report field {field!r} must be an integer, got {value!r}")
+
+
+def summary_from_report(data: dict[str, Any], *, trusted: bool = True) -> TestSummary:
     if not isinstance(data, dict):
         raise ConfigError("test report must be a JSON object")
-    returncode = data.get("returncode", 0 if data.get("passed", True) else 1)
-    failed = data.get("failed", data.get("failures", 0))
-    errors = data.get("errors", 0)
-    ran = data.get("ran", data.get("tests", data.get("tests_run")))
-    passed = bool(data.get("passed", returncode == 0 and failed == 0 and errors == 0))
+    passed_raw = _as_bool(data.get("passed"), "passed")
+    returncode = _as_int(data.get("returncode"), "returncode")
+    ran = _as_int(data.get("ran", data.get("tests", data.get("tests_run"))), "ran")
+    failed = _as_int(data.get("failed", data.get("failures")), "failed")
+    errors = _as_int(data.get("errors"), "errors")
+    skipped = _as_int(data.get("skipped"), "skipped")
+    if ran is not None and ran < 0:
+        raise ConfigError(f"test report field 'ran' must be >= 0, got {ran}")
+    if returncode is None:
+        returncode = 0 if passed_raw in (None, True) else 1
+    derived_ok = returncode == 0 and (failed or 0) == 0 and (errors or 0) == 0
+    passed = derived_ok if passed_raw is None else (passed_raw and derived_ok)
     return TestSummary(
         executed=True,
         passed=passed,
-        returncode=int(returncode) if returncode is not None else None,
-        ran=int(ran) if ran is not None else None,
-        failed=int(failed) if failed is not None else None,
-        errors=int(errors) if errors is not None else None,
-        skipped=int(data["skipped"]) if data.get("skipped") is not None else None,
+        returncode=returncode,
+        ran=ran,
+        failed=failed,
+        errors=errors,
+        skipped=skipped,
         isolated=bool(data.get("isolated", False)),
         output_tail=str(data.get("output_tail", ""))[-2000:],
+        trusted=trusted,
     )
 
 
-def load_test_report(path: str | Path) -> TestSummary:
+def load_test_report(path: str | Path, *, trusted: bool = False) -> TestSummary:
     try:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise ConfigError(f"cannot read test report {path}: {exc}") from exc
-    return summary_from_report(data)
+    return summary_from_report(data, trusted=trusted)
 
 
 # ---------------------------------------------------------------------------
@@ -302,10 +361,13 @@ def check_done(root: str | Path, config: dict[str, Any], done_file: str | None =
 
 
 def isolation_from_record(record: dict[str, Any] | None) -> IsolationResult | None:
-    if not record or record.get("status") == "not_run":
+    if not isinstance(record, dict) or not record or record.get("status") == "not_run":
         return None
     layers = record.get("layers", {})
-    violations = list(record.get("violations", []))
+    if not isinstance(layers, dict):
+        layers = {}
+    raw_violations = record.get("violations", [])
+    violations = [v for v in raw_violations if isinstance(v, dict)] if isinstance(raw_violations, list) else []
     findings: list[Finding] = []
     for violation in violations:
         code = violation.get("code", "ISO_VIOLATION")
@@ -316,13 +378,15 @@ def isolation_from_record(record: dict[str, Any] | None) -> IsolationResult | No
             findings.append(Finding("ISO_LAYER_UNVERIFIED", f"isolation layer {layer} unverified", "major", "isolation"))
     status = record.get("status", "ok")
     ok = status == "ok" and not any(f.severity == "critical" for f in findings)
+    notes_raw = record.get("notes", [])
+    notes = [str(n) for n in notes_raw] if isinstance(notes_raw, list) else []
     return IsolationResult(
         executed=True,
         ok=ok,
         layers={k: bool(layers.get(k, False)) for k in ("workdir", "env", "readonly", "state")},
         violations=violations,
         findings=findings,
-        notes=list(record.get("notes", [])),
+        notes=notes,
     )
 
 
@@ -359,6 +423,15 @@ def evaluate(
         gates["tests"].note = (
             f"{test_summary.ran} ran" if test_summary.ran is not None else "passed"
         )
+        if test_summary.ran is None or test_summary.ran <= 0:
+            gates["tests"].add(
+                Finding(
+                    "TESTS_NOT_RUN",
+                    "no tests were executed (ran=0): exit code 0 alone is not test evidence",
+                    "major",
+                    "tests",
+                )
+            )
     else:
         detail = []
         if test_summary.ran is not None:
@@ -383,6 +456,10 @@ def evaluate(
             )
     if isolation is not None:
         gates["isolation"].note = f"layers {isolation.layers_verified}/4"
+        if not isolation.trusted:
+            gates["isolation"].note += " (reported, untrusted)"
+    if not test_summary.trusted:
+        gates["tests"].note = (gates["tests"].note or "") + " (reported, untrusted)"
 
     for finding in done.findings:
         gates["done"].add(finding)
@@ -404,8 +481,17 @@ def evaluate(
         verdict = "PASS"
 
     tests_passed = bool(test_summary.executed and test_summary.passed and test_summary.failed in (None, 0) and (test_summary.errors or 0) == 0)
+    ran_ok = test_summary.ran is not None and test_summary.ran > 0
     blocking = [f for f in findings if f.severity in ("critical", "major")]
-    merge_ready = verdict != "BLOCK" and tests_passed and done.status == "pass" and not blocking
+    isolation_ran = bool(isolation is not None and isolation.executed and not isolation.in_place)
+    merge_ready = bool(
+        verdict != "BLOCK"
+        and tests_passed
+        and ran_ok
+        and done.status == "pass"
+        and not blocking
+        and isolation_ran
+    )
     isolation_ok = bool(
         isolation
         and isolation.executed
@@ -417,8 +503,11 @@ def evaluate(
     trustworthy = bool(
         merge_ready
         and isolation_ok
-        and test_summary.ran is not None
+        and ran_ok
         and done.evidence_verified
+        and test_summary.trusted
+        and isolation is not None
+        and isolation.trusted
     )
 
     reasons: list[str] = []
@@ -438,10 +527,14 @@ def evaluate(
         else:
             reasons.append(f"isolation layers {isolation.layers_verified}/4 verified")
     if merge_ready and not trustworthy:
-        if test_summary.ran is None:
-            reasons.append("test count not parsed")
+        if not ran_ok:
+            reasons.append("test count not parsed (ran=0)")
         if not done.evidence_verified:
             reasons.append("evidence not verified")
+        if not test_summary.trusted:
+            reasons.append("test result came from an external report (use --trust-report)")
+        if isolation is not None and not isolation.trusted:
+            reasons.append("isolation result came from an external report (use --trust-report)")
 
     return CheckResult(
         repo=str(Path(repo).resolve()),

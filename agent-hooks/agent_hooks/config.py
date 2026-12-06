@@ -37,7 +37,19 @@ DEFAULTS: dict[str, Any] = {
     },
     "paths": {
         "allow": [],
-        "deny": ["**/.ssh/**", "**/id_rsa*", "**/*.pem", "**/*.key", "**/.git/**"],
+        "deny": [
+            "**/.ssh/**",
+            "**/id_rsa*",
+            "**/*.pem",
+            "**/*.key",
+            "**/.git/**",
+            # The guard's own wiring and policy. An agent that can rewrite
+            # these files has removed the guard, not passed it.
+            "**/.claude/settings.json",
+            "**/.claude/settings.local.json",
+            "**/.claude/agent-hooks.json",
+            "**/.claude/hooks/**",
+        ],
     },
     "content": {
         "utf8": True,
@@ -199,17 +211,83 @@ def build(profile: str = "strict-dev", overrides: dict[str, Any] | None = None, 
     return data
 
 
+def security_weaknesses(data: dict[str, Any]) -> list[str]:
+    """Effective security keys that are weaker than the profile baseline.
+
+    A repository can commit an ``.claude/agent-hooks.json`` that turns the guard
+    off; loading it silently was a supply-chain hole. These names are surfaced
+    in the session context instead of being accepted quietly.
+    """
+    profile = data.get("profile", "strict-dev")
+    if profile not in PROFILES:
+        profile = "strict-dev"
+    base = deep_merge(DEFAULTS, PROFILES[profile])
+    problems: list[str] = []
+    if base.get("fail_closed") and not data.get("fail_closed", True):
+        problems.append("fail_closed=false")
+    for group in ("read_first", "stop_gate", "bash"):
+        if base.get(group, {}).get("enabled") and not data.get(group, {}).get("enabled", True):
+            problems.append(f"{group}.enabled=false")
+    ranks = {"off": 0, "warn": 1, "deny": 2}
+    for key in ("secrets", "secrets_generic", "nul"):
+        before = base["content"].get(key, "deny")
+        after = data.get("content", {}).get(key, before)
+        if ranks.get(after, 1) < ranks.get(before, 2):
+            problems.append(f"content.{key}={after}")
+    missing = sorted(set(base["paths"]["deny"]) - set(data.get("paths", {}).get("deny", [])))
+    if missing:
+        shown = ", ".join(missing[:3]) + (", …" if len(missing) > 3 else "")
+        problems.append(f"paths.deny 축소({shown})")
+    return problems
+
+
+def timeout_warnings(data: dict[str, Any]) -> list[str]:
+    """Warn when sequential stop-gate checks could outlive the hook timeout."""
+    stop = data.get("stop_gate")
+    if not isinstance(stop, dict):
+        return []
+    checks = stop.get("checks") or []
+    if not isinstance(checks, list):
+        return []
+    default = stop.get("check_timeout_seconds", 120)
+    total = 0
+    for check in checks:
+        if not isinstance(check, dict):
+            continue
+        try:
+            total += int(check.get("timeout_seconds") or default)
+        except (TypeError, ValueError):
+            continue
+    if total + 5 > 300:
+        return [f"stop_gate 체크 타임아웃 합계 {total}초가 훅 제한 300초를 넘습니다(순차 실행 시 훅이 강제 종료됩니다)"]
+    return []
+
+
 class Config:
     """설정 dict 주위의 얇은 래퍼. 경로 해석과 점 표기 접근을 제공한다."""
 
-    def __init__(self, data: dict[str, Any], path: str | None = None, warnings: Iterable[str] = ()):
+    def __init__(
+        self,
+        data: dict[str, Any],
+        path: str | None = None,
+        warnings: Iterable[str] = (),
+        origin: str = "dict",
+    ):
         self.data = data
         self.path = path
         self.warnings = list(warnings)
+        #: Where this configuration came from: default | project | parent | env | dict
+        self.origin = origin
+        self.weaknesses = security_weaknesses(data)
 
     # -- 생성 ---------------------------------------------------------
     @classmethod
-    def from_file(cls, path: str | os.PathLike[str], project_root: str | None = None) -> "Config":
+    def from_file(
+        cls,
+        path: str | os.PathLike[str],
+        project_root: str | None = None,
+        origin: str = "project",
+    ) -> "Config":
         p = Path(path)
         try:
             raw = p.read_text(encoding="utf-8")
@@ -229,17 +307,24 @@ class Config:
         if problems:
             raise ConfigError("설정 오류: " + "; ".join(problems))
         warnings = [f"알 수 없는 설정 키: {key}" for key in unknown_keys(data)]
-        return cls(merged, path=str(p), warnings=warnings)
+        warnings.extend(security_weaknesses(merged))
+        warnings.extend(timeout_warnings(merged))
+        return cls(merged, path=str(p), warnings=warnings, origin=origin)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any], project_root: str = "", path: str | None = None) -> "Config":
         root = project_root or data.get("project_root") or os.getcwd()
         merged = build(data.get("profile", "strict-dev"), data, project_root=root)
-        return cls(merged, path=path, warnings=[f"알 수 없는 설정 키: {key}" for key in unknown_keys(data)])
+        return cls(
+            merged,
+            path=path,
+            warnings=[f"알 수 없는 설정 키: {key}" for key in unknown_keys(data)],
+            origin="dict",
+        )
 
     @classmethod
     def default(cls, profile: str = "strict-dev", project_root: str = "") -> "Config":
-        return cls(build(profile, project_root=project_root or os.getcwd()))
+        return cls(build(profile, project_root=project_root or os.getcwd()), origin="default")
 
     # -- 접근 ---------------------------------------------------------
     def get(self, dotted: str, default: Any = None) -> Any:

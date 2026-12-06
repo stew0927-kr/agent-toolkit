@@ -39,14 +39,30 @@ class RunnerTests(unittest.TestCase):
         outcome = run_wrapped(
             self.ledger,
             "job-a",
-            py("import sys; print('hello'); print('oops', file=sys.stderr)"),
+            py(
+                "import sys; print('hello'); print('이 줄이면 끝'); "
+                "print('oops', file=sys.stderr)"
+            ),
             now=parse_ts(T0),
         )
         self.assertEqual(outcome.exit_code, 0)
         self.assertEqual(outcome.status, "success")
         self.assertIn("hello", outcome.stdout_tail)
         self.assertIn("oops", outcome.stderr_tail)
+        # The expected done line is recorded only because the command printed it.
         self.assertEqual(outcome.done_line, "이 줄이면 끝")
+
+    def test_done_line_absent_from_output_is_not_recorded(self) -> None:
+        outcome = run_wrapped(
+            self.ledger,
+            "job-a",
+            py("print('nothing to see')"),
+            now=parse_ts(T0),
+        )
+        self.assertEqual(outcome.exit_code, 0)
+        self.assertIsNone(outcome.done_line)
+        self.assertIn("done_line missing", outcome.summary)
+        self.assertIsNone(self.ledger.get_run(outcome.run_id)["done_line"])
         run = self.ledger.get_run(outcome.run_id)
         self.assertEqual(run["status"], "success")
         self.assertEqual(run["stdout_sha256"] is not None, True)

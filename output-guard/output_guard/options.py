@@ -46,7 +46,9 @@ DEFAULTS: dict = {
     "allow_risky_pattern": False,
     "max_pattern_input": 10000,
     "length_mode": "codepoint",
-    "pattern_strict_end": False,
+    # `$` in Python also matches before a trailing newline; JSON Schema's `$`
+    # does not. `"123\n"` passed `^[0-9]{3}$` until this default was flipped.
+    "pattern_strict_end": True,
     "coerce_integer": False,
     "legacy_tuple_items": False,
     "max_source_bytes": 5_000_000,
@@ -100,6 +102,15 @@ def normalize(options: dict | None) -> dict:
         raise OutputGuardError("OG407", "--amount-tolerance가 수가 아닙니다") from exc
     if out["allow_risky_pattern"] and int(out["max_pattern_input"]) > 1000:
         out["max_pattern_input"] = 1000
+    try:
+        max_issues = int(out["max_issues"])
+    except (TypeError, ValueError) as exc:
+        raise OutputGuardError("OG407", f"--max-issues가 정수가 아닙니다: {out['max_issues']!r}") from exc
+    if max_issues < 1:
+        # `0` used to fall back to 200 and `-5` made every run "over the limit",
+        # turning a values failure into a schema failure.
+        raise OutputGuardError("OG407", f"--max-issues는 1 이상이어야 합니다: {max_issues}")
+    out["max_issues"] = max_issues
     out["tzinfo"] = resolve_timezone(out["tz"])
     out["now_dt"] = parse_now(out["now"]) if out["now"] else None
     return out

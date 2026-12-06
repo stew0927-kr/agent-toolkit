@@ -92,6 +92,22 @@ agent-hooks 1.0.0  profile=strict-dev  target=/home/me/work/my-project
 | `events` | 훅 이름·이벤트·matcher·계약 표 출력 | 0 |
 | `version` | 버전 | 0 |
 
+## 1차 감사 반영 (2026-12-06)
+
+| 항목 | 지금 동작 |
+|---|---|
+| git 파괴 명령 | 정규식 대신 argv 파서. `git -C repo push --force`, `git -c k=v reset --hard`, `git push origin +main`, `git clean --force -d` 모두 차단 |
+| 원격 실행 | `eval "$(curl …)"`, `bash -c "$(curl …)"`, `source <(curl …)` 차단 |
+| SQL | 주석을 지우고 WHERE를 판정. `DELETE … -- where`, `WHERE 1=1`, `id = id`는 전체 삭제로 차단 |
+| Bash 시크릿 | `echo 'AKIA…' > a.py` 같은 리다이렉트·`python -c` 쓰기도 시크릿 검사를 거칩니다(공급자 키는 deny, 일반 대입은 warn) |
+| 훅 자기 보호 | `paths.deny` 기본값에 `.claude/settings.json`, `.claude/settings.local.json`, `.claude/agent-hooks.json`, `.claude/hooks/**`. Bash로 그 파일을 쓰거나 지우는 명령도 차단 |
+| 따옴표 없는 대입 | `db_password: hunter2hunter2`, `POSTGRES_PASSWORD=…`도 일반 대입으로 탐지 |
+| 상태 락 | 락 파일에 PID를 적고, **PID가 살아 있으면 빌려오지 않습니다**. stale 기본값 30초(훅 타임아웃 15초보다 큼) |
+| 설정 출처 | SessionStart 컨텍스트에 설정 출처(환경변수/프로젝트/상위 디렉터리)를 항상 표시. 프로필보다 약해진 보안 키(`read_first`, `content.secrets`, `paths.deny`, `stop_gate` 등)는 경고로 나열 |
+| stop-gate 체크 | 여러 체크가 300초 훅 예산을 함께 씁니다. 타임아웃 합계가 넘으면 설정 경고 |
+| 감사 로그 | 5MB에서 `audit.jsonl.1`로 회전(무한 성장 방지) |
+| 입력 모양 | `tool_input`이 객체가 아니면 traceback 대신 규격 deny JSON(exit 2) |
+
 ## 한계 (설계상 받아들인 것)
 
 - 훅은 **도구 호출마다 프로세스를 띄웁니다**. `python` 기동에 40~120ms가 붙습니다. 로깅은 같은 프로세스 안에서 처리해 추가 지연을 만들지 않지만, 모든 `Bash` 호출에 붙는 비용은 피할 수 없습니다.
@@ -99,6 +115,10 @@ agent-hooks 1.0.0  profile=strict-dev  target=/home/me/work/my-project
 - `post-edit`은 **이미 저장된 뒤** 검사합니다. 되돌리지는 않고 Claude에게 이유를 돌려줍니다. 롤백은 git(작업 전 커밋)이 1차입니다.
 - UTF-8 검사는 "지금 쓰려는 내용"과 "기존 파일 바이트"를 봅니다. cp949로 저장된 파일을 `Edit`하면 차단되지만, 이미 cp949로 저장된 새 파일을 `Write`하는 것은 막지 못합니다(문자열은 이미 유니코드).
 - Windows에서 PowerShell 툴은 `Bash|PowerShell` matcher로 함께 잡지만, 셸 인용 차이는 `doctor`가 잡아 줍니다.
+- Bash 가드는 **문자열 블록리스트**입니다. `python -c "shutil.rmtree('/')"`처럼 셸이 아닌 언어로 하는 파괴는 잡지 못합니다(호출 자체를 막으면 정상 작업이 너무 많이 막힘). argv 파서는 `git`·`rm`·셸 `-c`를 펼쳐 보지만, 변수에 담아 나중에 실행하는 형태(`X='rm -rf /'; $X`)까지는 추적하지 않습니다.
+- `sh -c` 안의 명령은 재귀 검사하지만, 스크립트 파일(`bash deploy.sh`)의 내용은 보지 않습니다.
+- 훅 명령은 `${CLAUDE_PROJECT_DIR}` 셸 확장에 의존합니다. Claude Code가 Windows에서 이 변수를 어떤 셸로 확장하는지는 저장소에서 실측하지 못했고(`docs/WINDOWS.md` 범위 밖), `doctor`는 문자열 존재만 확인합니다.
+- 설정 파일의 보안 키 약화는 **경고**이지 차단이 아닙니다. 저장소가 커밋한 설정을 무조건 거부하면 정상 프로젝트 설정도 막히기 때문입니다. 신뢰할 수 없는 저장소를 clone한 뒤 `install`하는 경우에는 `--force` 없이 기존 설정을 유지합니다.
 
 ## 개발
 

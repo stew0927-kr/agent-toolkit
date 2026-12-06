@@ -12,6 +12,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from typing import Any, Callable
 
 from . import __version__
@@ -165,6 +166,28 @@ def stderr_for(spec: HookSpec, decision: Decision) -> str:
 # ---------------------------------------------------------------------------
 # 감사 로그
 # ---------------------------------------------------------------------------
+AUDIT_MAX_BYTES = 5 * 1024 * 1024
+AUDIT_KEEP = 1
+
+
+def _rotate_audit(path: str, max_bytes: int = AUDIT_MAX_BYTES, keep: int = AUDIT_KEEP) -> None:
+    """감사 로그 한 개가 무한히 자라지 않게 크기 기준으로 굴린다."""
+    try:
+        if os.path.getsize(path) < max_bytes:
+            return
+    except OSError:
+        return
+    for index in range(keep, 0, -1):
+        older = f"{path}.{index}"
+        newer = f"{path}.{index - 1}" if index > 1 else path
+        try:
+            if os.path.exists(older):
+                os.replace(older, f"{path}.{index + 1}")
+            os.replace(newer, older)
+        except OSError:
+            continue
+
+
 def append_audit(config: Config, record: dict[str, Any]) -> None:
     """감사 로그는 최선 노력 — 실패해도 가드 결정을 바꾸지 않는다."""
     path = config.resolve("audit_log")
@@ -174,6 +197,7 @@ def append_audit(config: Config, record: dict[str, Any]) -> None:
         parent = os.path.dirname(path)
         if parent:
             os.makedirs(parent, exist_ok=True)
+        _rotate_audit(path)
         with open(path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
     except OSError:
@@ -191,10 +215,22 @@ def _session_summary(config: Config) -> str:
     profile = config.get("profile", "strict-dev")
     edits = "차단" if config.get("edits") == "deny" else "허용(가드 통과 시)"
     gate = "필요" if config.get("stop_gate.enabled") else "없음"
-    return (
+    source = {
+        "env": "환경변수 AGENT_HOOKS_CONFIG",
+        "project": "프로젝트 .claude/agent-hooks.json",
+        "parent": "상위 디렉터리 .claude/agent-hooks.json",
+        "default": "기본 프로필(설정 파일 없음)",
+    }.get(config.origin, config.origin)
+    text = (
         f"agent-hooks {__version__} 활성 — 프로필 {profile}. "
-        f"편집 {edits}, 위험한 Bash 차단, 완료 시 DONE:/EVIDENCE: {gate}."
+        f"편집 {edits}, 위험한 Bash 차단, 완료 시 DONE:/EVIDENCE: {gate}. "
+        f"설정 출처: {source}"
     )
+    if config.path and config.origin != "default":
+        text += f" ({config.path})"
+    if config.weaknesses:
+        text += ". 설정 주의 — 기본보다 약한 보안 설정: " + ", ".join(config.weaknesses)
+    return text
 
 
 def handle_session_start(payload: dict[str, Any], config: Config, state: SessionState) -> Decision:
@@ -255,7 +291,23 @@ def load_config(cwd: str | None = None, env: dict[str, str] | None = None) -> tu
     start = cwd or (env or os.environ).get("CLAUDE_PROJECT_DIR") or os.getcwd()
     path = find_config(start, env=env)
     if path and os.path.exists(path):
-        return Config.from_file(path, project_root=os.getenv("CLAUDE_PROJECT_DIR") or None), ""
+        lookup_env = env if env is not None else os.environ
+        if lookup_env.get("AGENT_HOOKS_CONFIG"):
+            origin = "env"
+        elif Path(path).parent.parent.resolve() == Path(start).resolve():
+            origin = "project"
+        else:
+            origin = "parent"
+        config = Config.from_file(path, project_root=os.getenv("CLAUDE_PROJECT_DIR") or None, origin=origin)
+        warning = ""
+        if origin == "env":
+            warning = f"agent-hooks 설정을 환경변수 AGENT_HOOKS_CONFIG에서 읽었습니다: {path}"
+        elif origin == "parent":
+            warning = f"agent-hooks 설정을 상위 디렉터리에서 읽었습니다: {path}"
+        if config.weaknesses:
+            note = "agent-hooks 설정 주의 — 기본보다 약한 보안 설정: " + ", ".join(config.weaknesses)
+            warning = (warning + " · " + note) if warning else note
+        return config, warning
     profile = (env or os.environ).get("AGENT_HOOKS_PROFILE", "strict-dev")
     config = Config.default(profile, project_root=os.getenv("CLAUDE_PROJECT_DIR") or start)
     return config, f"agent-hooks 설정을 찾지 못해 기본 프로필({profile})로 동작합니다."
@@ -394,13 +446,17 @@ def _finish(
         decision=decision,
         elapsed_ms=elapsed_ms,
     )
+    # `tool_input`는 도구마다 다르고 문자열로 오는 경우도 있다. 여기서
+    # AttributeError가 나면 가드 결정 대신 "치명적 오류"가 사용자에게 간다.
+    tool_input = payload.get("tool_input")
+    if not isinstance(tool_input, dict):
+        tool_input = {}
     record = {
         "ts": _iso(),
         "hook": spec.name,
         "event": spec.event,
         "tool": payload.get("tool_name"),
-        "path": (payload.get("tool_input") or {}).get("file_path")
-        or (payload.get("tool_input") or {}).get("notebook_path"),
+        "path": tool_input.get("file_path") or tool_input.get("notebook_path"),
         "action": decision.action,
         "rule": decision.rule,
         "reasons": decision.reasons[:3],

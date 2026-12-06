@@ -20,6 +20,21 @@ def _common(parser):
     return parser
 
 
+def _bounded_int(minimum, maximum=None, name="value"):
+    """argparse type for a bounded positive integer (audit EC-03)."""
+    def parse(text):
+        try:
+            value = int(text)
+        except (TypeError, ValueError):
+            raise argparse.ArgumentTypeError("%s must be an integer" % name)
+        if value < minimum:
+            raise argparse.ArgumentTypeError("%s must be >= %d" % (name, minimum))
+        if maximum is not None and value > maximum:
+            raise argparse.ArgumentTypeError("%s must be <= %d" % (name, maximum))
+        return value
+    return parse
+
+
 def build_parser():
     parser = argparse.ArgumentParser(prog="exec-critic")
     parser.add_argument("--version", action="store_true")
@@ -30,7 +45,7 @@ def build_parser():
     p.add_argument("--repo", required=True)
     p.add_argument("--bundle", required=True)
     p.add_argument("--base")
-    p.add_argument("--repeat", type=int)
+    p.add_argument("--repeat", type=_bounded_int(1, 20, "repeat"))
     p.add_argument("--plan-only", action="store_true")
     p.add_argument("--state-dir")
     p.add_argument("--sandbox-root")
@@ -44,7 +59,7 @@ def build_parser():
     p.add_argument("--state-dir")
     p.add_argument("--no-run", action="store_true")
     p.add_argument("--qualification")
-    p.add_argument("--max-rounds", type=int, default=5)
+    p.add_argument("--max-rounds", type=_bounded_int(1, 100, "max-rounds"), default=5)
     p.add_argument("--sandbox-root")
     p.add_argument("--keep", action="store_true")
 
@@ -54,11 +69,11 @@ def build_parser():
     p.add_argument("--attempt", required=True)
     p.add_argument("--state-dir")
     p.add_argument("--patch")
-    p.add_argument("--timeout", type=int)
+    p.add_argument("--timeout", type=_bounded_int(1, 86400, "timeout"))
     p.add_argument("--anchor")
     p.add_argument("--anchor-outside")
     p.add_argument("--allow-no-anchor", action="store_true")
-    p.add_argument("--max-rounds", type=int)
+    p.add_argument("--max-rounds", type=_bounded_int(1, 100, "max-rounds"))
     p.add_argument("--sandbox-root")
     p.add_argument("--keep", action="store_true")
 
@@ -85,8 +100,8 @@ def build_parser():
     p.add_argument("--issue-id", required=True)
     p.add_argument("--attempt-id", required=True)
     p.add_argument("--out", required=True)
-    p.add_argument("--max-rounds", type=int, default=5)
-    p.add_argument("--expires", type=int, default=7)
+    p.add_argument("--max-rounds", type=_bounded_int(1, 100, "max-rounds"), default=5)
+    p.add_argument("--expires", type=_bounded_int(1, 3650, "expires"), default=7)
     p.add_argument("--approve-new", action="store_true")
     p.add_argument("--state-dir")
 
@@ -227,6 +242,20 @@ def main(argv=None):
                          or result.get("failed")) else 0
     except ECError as exc:
         return _print_error(exc, options, args.command)
+    except OSError as exc:
+        # File-system trouble is a usage/IO failure (2), not "gate failed" (1)
+        # and not an uncaught traceback (audit EC-02).
+        return _print_error(ECError("E_IO", "%s: %s" % (type(exc).__name__, exc)),
+                            options, args.command)
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        return _print_error(ECError("E_INTERNAL", "%s: %s" % (type(exc).__name__, exc)),
+                            options, args.command)
+    except Exception as exc:  # noqa: BLE001 - last resort, never a traceback
+        if options.get("verbose"):
+            import traceback
+            traceback.print_exc()
+        return _print_error(ECError("E_INTERNAL", "%s: %s" % (type(exc).__name__, exc)),
+                            options, args.command)
     return 0
 
 

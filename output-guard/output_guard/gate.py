@@ -193,6 +193,25 @@ def check(req: CheckRequest | None = None, **kwargs) -> Verdict:
                 raise OutputGuardError("OG404", "원문이 비었습니다")
             values_result = crosscheck_document(document, claim_list, sources, options)
             values_result.stats["claims_source"] = claim_source
+            fallbacks = [
+                enc
+                for enc in (options.get("_encoding_used") or [])
+                if enc not in ("utf-8", "utf-8-sig")
+            ]
+            if fallbacks:
+                # A cp949 guess can turn mojibake into a "match"; make the
+                # guessed encoding visible instead of silent.
+                values_result.issues.append(
+                    Issue(
+                        code="W_ENCODING_FALLBACK",
+                        stage=Stage.VALUES,
+                        severity=Severity.REVIEW,
+                        pointer="",
+                        message=f"UTF-8이 아니라 {', '.join(fallbacks)}로 추정해 읽었습니다 — 값 대조가 왜곡될 수 있습니다.",
+                        hint="--encoding으로 인코딩을 명시하세요.",
+                    )
+                )
+                values_result.status = worst_status(values_result.issues)
             if claim_source == "auto":
                 values_result.stats["claims_source"] = "auto"
             stages[Stage.VALUES] = values_result
@@ -220,7 +239,7 @@ def check(req: CheckRequest | None = None, **kwargs) -> Verdict:
         return verdict
 
     # M7: --max-issues — 상한을 넘으면 리포트를 잘라 보여주는 것으로 끝내지 않고 OG406으로 차단한다.
-    limit = int(options.get("max_issues") or 200)
+    limit = int(options.get("max_issues") if options.get("max_issues") is not None else 200)
     total_issues = sum(len(result.issues) for result in stages.values())
     if total_issues > limit and not any(result.status == "error" for result in stages.values()):
         schema_stage = stages.get(Stage.SCHEMA)

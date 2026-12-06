@@ -195,6 +195,47 @@ def _quantifier_after(pattern: str, index: int) -> bool:
     return bool(re.match(r"\{\d+(?:,\d*)?\}", pattern[index:]))
 
 
+#: One regex atom: class escape, escaped literal, character class, or a char.
+_ATOM_RE = re.compile(r"\\[dDwWsS]|\\.|\[[^\]]*\]|.", re.DOTALL)
+
+
+def _optional_chain_length(pattern: str) -> int:
+    """Longest run of adjacent optional/repeatable atoms (`a?a?a?…`).
+
+    Each `a?` can match empty, so N of them in a row before a required `a`
+    give the engine 2^N ways to split the input — the short-pattern ReDoS the
+    old screener let through. Four or more in a row is refused.
+    """
+    index = 0
+    run = 0
+    longest = 0
+    while index < len(pattern):
+        match = _ATOM_RE.match(pattern, index)
+        if not match:
+            index += 1
+            continue
+        atom = match.group(0)
+        index = match.end()
+        quantifier = ""
+        if index < len(pattern) and pattern[index] in "?*+}":
+            quantifier = pattern[index]
+            index += 1
+        elif pattern[index:index + 1] == "{":
+            braced = re.match(r"\{\d*(?:,\d*)?\}", pattern[index:])
+            if braced:
+                quantifier = braced.group(0)
+                index += len(quantifier)
+        elif atom in ("^", "$") or atom.startswith("(?"):
+            run = 0
+            continue
+        if quantifier in ("?", "*") or (quantifier.startswith("{0,")):
+            run += 1
+            longest = max(longest, run)
+        else:
+            run = 0
+    return longest
+
+
 def pattern_is_safe(pattern: str) -> tuple[bool, str]:
     """Static ReDoS gate. Returns (safe, reason). Never matches a value (PLAN §18.3)."""
     if not isinstance(pattern, str):
@@ -214,6 +255,12 @@ def pattern_is_safe(pattern: str) -> tuple[bool, str]:
             return False, "중첩 수량자(예: (a+)+)는 ReDoS 위험이 있어 거부합니다"
     if re.search(r"\{\d{3,},", pattern) and re.search(r"[*+]", pattern):
         return False, "대형 {n,} 반복 + 내부 수량자 조합은 거부합니다"
+    chain = _optional_chain_length(pattern)
+    if chain >= 4:
+        return False, (
+            f"인접한 선택적 반복이 {chain}개 연속입니다(예: a?a?a?) — "
+            "지수적 백트래킹으로 검증이 멈출 수 있어 거부합니다. {0,3} 같은 범위로 바꾸세요"
+        )
     try:
         re.compile(pattern)
     except re.error as exc:

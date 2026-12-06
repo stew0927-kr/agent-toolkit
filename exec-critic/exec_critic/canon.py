@@ -10,6 +10,7 @@ import io
 import json
 import os
 import tempfile
+import time
 
 VOLATILE_KEYS = frozenset({"created_at", "duration_ms", "started_at", "run_id",
                           "junit_sha256", "report_sha256", "ledger_head", "anchor_head"})
@@ -114,6 +115,26 @@ def check_document(raw, what="document"):
     return obj
 
 
+def replace_with_retry(source, target, attempts=5, delay=0.05):
+    """``os.replace`` with a bounded retry for Windows sharing violations.
+
+    A virus scanner, editor or another harness process can hold the destination
+    open on Windows; ``os.replace`` then raises ``PermissionError`` for a
+    moment. About 0.2 s of retries covers it while a real permission problem
+    still fails (audit X-04).
+    """
+    last = None
+    for index in range(int(attempts)):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError as exc:  # pragma: no cover - Windows only
+            last = exc
+            time.sleep(delay * (index + 1))
+    if last is not None:
+        raise last
+
+
 def atomic_write_bytes(path, data, mode=None):
     """Write ``data`` to ``path`` atomically (tmp file in the same directory)."""
     directory = os.path.dirname(os.path.abspath(path))
@@ -127,7 +148,7 @@ def atomic_write_bytes(path, data, mode=None):
             os.fsync(stream.fileno())
         if mode is not None:
             os.chmod(tmp, mode)
-        os.replace(tmp, path)
+        replace_with_retry(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)

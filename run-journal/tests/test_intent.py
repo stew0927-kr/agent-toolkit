@@ -60,14 +60,26 @@ class IntentTests(Base):
             "r", "a", token=token, effect="applied")), "RJ-E311")
         self.assertEqual(self.j.current_step("r", "a").state, "RUNNING")
 
-    def test_t55_no_intent_completes_with_warning(self) -> None:
+    def test_t55_no_intent_at_completion_is_rejected(self) -> None:
+        """RJ-02: `--effect applied --no-intent` cannot be declared afterwards."""
         self.start("r", ["a"])
         step = self.claim("a")
         token = step.lease.token
-        self.j.complete("r", "a", token=token, effect="applied", no_intent=True)
+        self.assertEqual(self.error_of(lambda: self.j.complete(
+            "r", "a", token=token, effect="applied", no_intent=True)), "RJ-E311")
+        self.assertEqual(self.j.current_step("r", "a").state, "RUNNING")
+        self.assertEqual(0, self.count("SELECT COUNT(*) FROM steps WHERE state='COMPLETED'"))
+
+    def test_t55b_step_declared_no_intent_completes_with_warning(self) -> None:
+        """`step --no-intent` (declared before the run) is the way to say it."""
+        self.start("r", ["a"])
+        step = self.claim("a", no_intent=True)
+        token = step.lease.token
+        self.j.complete("r", "a", token=token, effect="applied")
         self.assertIn("W017", self.j.warnings)
         self.assertIn("W021", self.j.warnings)      # no --ref (N-6)
         self.assertEqual(int(self.step_row("a")["intent_free"]), 1)
+        self.assertEqual("NONE", self.j.current_step("r", "a").effect(self.clock.wall()))
 
     def test_t56_fail_none_voids_the_intent(self) -> None:
         self.start("r", ["a"])

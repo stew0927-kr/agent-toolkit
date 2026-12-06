@@ -27,6 +27,28 @@ class Parser(argparse.ArgumentParser):
         raise UsageError(message, code="RJ-E101")
 
 
+def _nonneg_int(text: str) -> int:
+    """int >= 0 (audit RJ-04: `--limit -5` became SQL LIMIT -1 = unlimited)."""
+    try:
+        value = int(text)
+    except (TypeError, ValueError):
+        raise argparse.ArgumentTypeError(f"정수가 아니다: {text}")
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"0 이상이어야 한다: {value}")
+    return value
+
+
+def _nonneg_float(text: str) -> float:
+    """float >= 0 (audit RJ-04: `--wait -1` was silently treated as 0)."""
+    try:
+        value = float(text)
+    except (TypeError, ValueError):
+        raise argparse.ArgumentTypeError(f"숫자가 아니다: {text}")
+    if value != value or value < 0:
+        raise argparse.ArgumentTypeError(f"0 이상이어야 한다: {value}")
+    return value
+
+
 def _common(parser: argparse.ArgumentParser, *, sub: bool = False) -> None:
     def opt(*flags, **kwargs):
         if sub:
@@ -41,8 +63,8 @@ def _common(parser: argparse.ArgumentParser, *, sub: bool = False) -> None:
     opt("--quiet", action="store_true")
     opt("--no-color", dest="no_color", action="store_true")
     opt("--synchronous", choices=["full", "normal"], default="full")
-    opt("--busy-ms", dest="busy_ms", type=int, default=5000)
-    opt("--timeout", type=float, default=30.0)
+    opt("--busy-ms", dest="busy_ms", type=_nonneg_int, default=5000)
+    opt("--timeout", type=_nonneg_float, default=30.0)
     opt("--unattended", action="store_true")
 
 
@@ -82,8 +104,8 @@ def build_parser() -> Parser:
     p.add_argument("--approval-ttl", type=float, default=900.0)
     p.add_argument("--reason")
     p.add_argument("--reset-approval", action="store_true")
-    p.add_argument("--wait", type=float, default=0.0)
-    p.add_argument("--poll", type=float, default=5.0)
+    p.add_argument("--wait", type=_nonneg_float, default=0.0)
+    p.add_argument("--poll", type=_nonneg_float, default=5.0)
 
     p = sub.add_parser("intent")
     _common(p, sub=True)
@@ -156,7 +178,7 @@ def build_parser() -> Parser:
     p.add_argument("--interval", type=float, default=30.0)
     p.add_argument("--stuck-after", type=float, default=300.0)
     p.add_argument("--enforce-stuck", action="store_true")
-    p.add_argument("--limit", type=int, default=1000)
+    p.add_argument("--limit", type=_nonneg_int, default=1000)
     p.add_argument("--no-skip-on-clock-jump", dest="skip_clock", action="store_false")
     p.add_argument("--by")
 
@@ -187,7 +209,7 @@ def build_parser() -> Parser:
     p.add_argument("--head", action="store_true")
     p.add_argument("--uncertain", action="store_true")
     p.add_argument("--held", action="store_true")
-    p.add_argument("--limit", type=int, default=20)
+    p.add_argument("--limit", type=_nonneg_int, default=20)
 
     p = sub.add_parser("doctor")
     _common(p, sub=True)
@@ -308,13 +330,33 @@ def cmd_start(args, journal: Journal) -> int:
 
 def cmd_step(args, journal: Journal) -> int:
     key = _key_from(args)
-    outcome = journal.claim_step(
-        args.run, args.step, key=key or "", owner=args.owner or _default_owner(),
-        ttl_s=args.ttl, pure=args.pure, no_intent=args.no_intent,
-        max_attempts=args.max_attempts, max_step_s=args.max_step,
-        unattended=args.unattended or os.environ.get("RUN_JOURNAL_UNATTENDED") == "1",
-        approval_ttl_s=args.approval_ttl, approval_reason=args.reason,
-        reset_approval=args.reset_approval)
+
+    def claim():
+        return journal.claim_step(
+            args.run, args.step, key=key or "", owner=args.owner or _default_owner(),
+            ttl_s=args.ttl, pure=args.pure, no_intent=args.no_intent,
+            max_attempts=args.max_attempts, max_step_s=args.max_step,
+            unattended=args.unattended or os.environ.get("RUN_JOURNAL_UNATTENDED") == "1",
+            approval_ttl_s=args.approval_ttl, approval_reason=args.reason,
+            reset_approval=args.reset_approval)
+
+    outcome = claim()
+    wait_info = None
+    if outcome.outcome == "waiting" and float(getattr(args, "wait", 0.0) or 0.0) > 0:
+        # `--wait`/`--poll` used to be parsed and ignored: the CLI returned 11
+        # immediately even though PLAN §14.5 promises to wait for the approval
+        # (audit RJ-01). Poll the step state until decided or the budget ends.
+        code, wait_info = _wait_for_approval(journal, args, outcome)
+        outcome.exit_code = code
+        if wait_info["approval_state"] == "APPROVED":
+            # Exit 0 means "claimed, run it": after the approval the step must be
+            # claimed again so the caller gets a lease token (the approval only
+            # releases the gate; it does not hand out a lease).
+            outcome = claim()
+            outcome.reason = "approval granted while waiting"
+        elif wait_info["approval_state"] == "DENIED":
+            outcome.outcome = "denied"
+            outcome.reason = "approval denied while waiting"
     step = outcome.step
     now = journal.clock.wall()
     payload: dict[str, Any] = {
@@ -338,11 +380,42 @@ def cmd_step(args, journal: Journal) -> int:
                         "lease_token": outcome.lease.token,
                         "lease_expires_at": iso(outcome.lease.lease_expires_at),
                         "pure": outcome.lease.pure})
+    if wait_info is not None:
+        payload["waited_s"] = wait_info["waited_s"]
+        payload["approval_state"] = wait_info["approval_state"]
     if args.token_out and outcome.lease is not None:
         _write_token(args.token_out, outcome.lease.token)
         payload["token_out"] = args.token_out
     _emit(args, payload, _step_text(outcome, now, args))
     return outcome.exit_code
+
+
+def _wait_for_approval(journal: Journal, args, outcome) -> tuple[int, dict[str, Any]]:
+    """Poll the step while an approval is pending (`step --wait`).
+
+    Returns (exit_code, info). 0 = approved, 12 = denied, 11 = still pending
+    after the wait budget (PLAN §14.5).
+    """
+    started = journal.clock.monotonic()
+    budget = max(0.0, float(args.wait))
+    poll = max(0.01, float(getattr(args, "poll", 5.0) or 5.0))
+    state = (outcome.step.approval_state if outcome.step else None) or "PENDING"
+    while True:
+        if state == "APPROVED":
+            return 0, {"approval_state": state,
+                       "waited_s": round(journal.clock.monotonic() - started, 3)}
+        if state == "DENIED":
+            return 12, {"approval_state": state,
+                        "waited_s": round(journal.clock.monotonic() - started, 3)}
+        elapsed = journal.clock.monotonic() - started
+        if elapsed >= budget:
+            return 11, {"approval_state": state, "waited_s": round(elapsed, 3)}
+        journal.clock.sleep(min(poll, max(0.01, budget - elapsed)))
+        step = journal.current_step(args.run, args.step)
+        if step is None:
+            return 11, {"approval_state": None,
+                        "waited_s": round(journal.clock.monotonic() - started, 3)}
+        state = step.approval_state or "PENDING"
 
 
 def cmd_intent(args, journal: Journal) -> int:
@@ -558,7 +631,8 @@ def _run_check(args) -> tuple[str | None, str | None]:
     env.update({"RJ_RUN_ID": args.run or "", "RJ_STEP_ID": args.step or ""})
     try:
         completed = subprocess.run(list(args.check), shell=False, capture_output=True,
-                                   text=True, timeout=args.timeout, env=env)
+                                   text=True, encoding="utf-8", errors="replace",
+                                   timeout=args.timeout, env=env)
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RunJournalError(f"--check 실행 실패: {exc}", code="RJ-E601") from None
     first_line = (completed.stdout or "").strip().splitlines()

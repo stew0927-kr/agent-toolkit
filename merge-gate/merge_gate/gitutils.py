@@ -34,6 +34,8 @@ def run_git(
     timeout: int = 120,
     input_bytes: bytes | None = None,
 ) -> subprocess.CompletedProcess[bytes]:
+    if not Path(cwd).is_dir():
+        raise GitError(f"repository path not found: {cwd}")
     command = ["git", "-c", "core.quotepath=false", "--no-pager", *args]
     try:
         proc = subprocess.run(
@@ -46,6 +48,8 @@ def run_git(
             check=False,
         )
     except FileNotFoundError as exc:
+        if getattr(exc, "filename", None) not in (None, "git", "git.exe"):
+            raise GitError(f"path not found: {exc.filename}") from exc
         raise GitError("git executable not found") from exc
     except subprocess.TimeoutExpired as exc:
         raise GitError(f"git timed out: {' '.join(args)}") from exc
@@ -95,6 +99,28 @@ def staged_blob(repo: str | Path, path: str) -> bytes | None:
     if proc.returncode != 0:
         return None
     return proc.stdout
+
+
+def symlink_paths(repo: str | Path) -> set[str]:
+    """Repository-relative paths committed with git mode 120000 (symlinks)."""
+    try:
+        proc = run_git(["ls-files", "-s", "-z"], repo, check=False)
+    except GitError:
+        return set()
+    if proc.returncode != 0:
+        return set()
+    found: set[str] = set()
+    for record in proc.stdout.split(b"\x00"):
+        if not record:
+            continue
+        try:
+            meta, path = record.split(b"\t", 1)
+            mode = meta.split(b" ", 1)[0]
+        except ValueError:
+            continue
+        if mode == b"120000":
+            found.add(path.decode("utf-8", "surrogateescape"))
+    return found
 
 
 def _sha256_file(path: Path) -> str:

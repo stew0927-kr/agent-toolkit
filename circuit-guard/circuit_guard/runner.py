@@ -55,7 +55,8 @@ class ProcessRunner:
 
     def run(self, argv: Sequence[str], timeout: float, *, capture: bool = False,
             capture_limit: int = 65536, grace: float = HARD_GRACE,
-            cwd: str | None = None, env: dict[str, str] | None = None) -> ProcessResult:
+            cwd: str | None = None, env: dict[str, str] | None = None,
+            passthrough: bool = True) -> ProcessResult:
         if not argv:
             raise ValueError("argv is empty")
         argv_list = [str(a) for a in argv]
@@ -68,6 +69,11 @@ class ProcessRunner:
         if capture:
             kwargs["stdout"] = subprocess.PIPE
             kwargs["stderr"] = subprocess.PIPE
+        elif passthrough:
+            # `cron: circuit-guard run … -- python fetch.py` must still show the
+            # child's output; DEVNULL used to swallow it silently (audit CIG-05).
+            kwargs["stdout"] = None
+            kwargs["stderr"] = None
         else:
             kwargs["stdout"] = subprocess.DEVNULL
             kwargs["stderr"] = subprocess.DEVNULL
@@ -94,8 +100,12 @@ class ProcessRunner:
         except subprocess.TimeoutExpired:
             timed_out = True
             self._terminate_tree(proc, grace)
+            # The grace window after SIGKILL is bounded: waiting "elapsed + 1s"
+            # scaled with the original timeout, so a 10s timeout could block for
+            # 21s when a grandchild kept the pipe open (audit G-2).
+            drain = max(0.01, min(float(grace), 5.0))
             try:
-                out, err = proc.communicate(timeout=max(0.01, self.clock.monotonic() - started + 1.0))
+                out, err = proc.communicate(timeout=drain)
             except subprocess.TimeoutExpired:
                 try:
                     proc.kill()

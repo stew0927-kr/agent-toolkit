@@ -22,6 +22,10 @@ from .models import (TERMINAL_RUN_STATES, TERMINAL_STEP_STATES, ApprovalInfo, Ac
 from .store import SCHEMA_VERSION, Store, default_db_path
 
 RUN_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$")
+# Upper bound on any single lease (step TTL, heartbeat --extend). A lease must
+# never outlive this from "now", so a buggy worker cannot park a step beyond
+# the watchdog's reach (audit R-1).
+MAX_LEASE_SECONDS = 86400.0
 
 
 class Pending:
@@ -121,13 +125,14 @@ class Journal:
             raise UsageError("--token 이 필요하다(step이 출력한 리스 토큰)", code="RJ-E110")
         return str(token)
 
-    def _check_ttl(self, ttl: float, low: float = 5.0, high: float = 86400.0) -> float:
+    def _check_ttl(self, ttl: float, low: float = 5.0, high: float = 86400.0,
+                   name: str = "TTL") -> float:
         try:
             value = float(ttl)
         except (TypeError, ValueError):
-            raise UsageError("TTL은 숫자여야 한다", code="RJ-E106") from None
-        if value < low or value > high:
-            raise UsageError(f"TTL 범위 위반: {value} ({low}~{high})", code="RJ-E106")
+            raise UsageError(f"{name}은 숫자여야 한다", code="RJ-E106") from None
+        if value != value or value < low or value > high:
+            raise UsageError(f"{name} 범위 위반: {value} ({low}~{high})", code="RJ-E106")
         return value
 
     def _step_from(self, conn, row) -> Step | None:
@@ -238,7 +243,7 @@ class Journal:
         if max_attempts < 1 or max_attempts > 20:
             raise UsageError("max_attempts 는 1~20", code="RJ-E107")
         if max_step_s is not None:
-            max_step_s = self._check_ttl(max_step_s)
+            max_step_s = self._check_ttl(max_step_s, 0.1, 86400.0, name="max-step")
         approval_ttl_s = self._check_ttl(approval_ttl_s, 1.0, 604800.0)
         if pure and no_intent:
             # not a conflict: --pure already means "no side effect"
@@ -720,6 +725,10 @@ class Journal:
             if row is None:
                 raise NotFound(f"step '{step_id}' 이 없다", details=["step_not_found"])
             extend = float(extend_s) if extend_s is not None else float(row["lease_ttl"] or 120.0)
+            # A heartbeat could ask for 1e9 seconds and lock the step for 31
+            # years, out of every sweep's reach (audit R-1). The lease can never
+            # reach further than MAX_LEASE_SECONDS from now.
+            extend = self._check_ttl(extend, 1.0, MAX_LEASE_SECONDS, name="--extend")
             rc = self.store.cas_step(
                 conn, run_id=run_id, step_id=step_id,
                 generation=int(row["generation"]), expect_state="RUNNING",
@@ -979,9 +988,16 @@ class Journal:
             extra: dict[str, Any] = {}
             if eff == "applied":
                 if intent is None:
-                    if no_intent or int(row["intent_free"]):
+                    if no_intent:
+                        # "applied" and "no side effect was reserved" cannot both
+                        # be true: intent_free is declared at `step --no-intent`
+                        # before the run, not at completion (audit RJ-02).
+                        raise UsageError(
+                            "--effect applied 와 --no-intent 는 함께 쓸 수 없다 — "
+                            "의도 없이 부작용을 확정하려면 step --no-intent 로 미리 선언하라",
+                            code="RJ-E311")
+                    if int(row["intent_free"]):
                         self._note("W017")
-                        extra["intent_free"] = 1
                     else:
                         raise UsageError(
                             "부작용 단계는 intent 예약 없이 --effect applied 로 확정할 수 없다"
@@ -1675,7 +1691,8 @@ rest_decided = ("APPROVED", "DENIED", "EXPIRED")
 
 
 def _min_lease(now: float, extend: float, hard_deadline: float | None) -> float:
-    candidate = now + float(extend)
+    candidate = now + max(0.0, float(extend))
+    candidate = min(candidate, now + MAX_LEASE_SECONDS)
     if hard_deadline is not None:
         return min(candidate, float(hard_deadline))
     return candidate

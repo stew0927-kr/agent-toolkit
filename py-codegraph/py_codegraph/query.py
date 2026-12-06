@@ -43,6 +43,7 @@ class Index:
         self.warnings: list[str] = []
         self.stale = (db.meta_int(self.con, "extract_generation", 0)
                       != db.meta_int(self.con, "resolve_generation", 0))
+        self.degraded = bool(db.meta_int(self.con, "resolve_degraded", 0))
 
     def close(self) -> None:
         """Close the database connection."""
@@ -191,11 +192,24 @@ def format_json(payload) -> str:
     return dumps(payload) + "\n"
 
 
+def _display_query(query: str, limit: int = 200) -> str:
+    """Shorten a query for display so one huge query cannot flood a log.
+
+    The full text is still used for the FTS lookup and stays in ``--json``
+    (audit PC-06).
+    """
+    text = " ".join(str(query).split())
+    if len(text) <= limit:
+        return text
+    return text[:limit] + "…"
+
+
 def format_explore(result: dict) -> str:
     """Render the compact explore text format."""
     built = result.get("index", {}).get("built_at") or "-"
     lines = ["py-codegraph explore \"%s\" · %d/%d hits · idx %s"
-             % (result["query"], result["shown"], result["total"], built)]
+             % (_display_query(result["query"]), result["shown"],
+                result["total"], built)]
     for position, hit in enumerate(result["hits"], 1):
         abbr = KIND_ABBR.get(hit["kind"], hit["kind"][:2])
         line = "%d %s  %s  %s:%d" % (position, abbr, hit["dotted"],

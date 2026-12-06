@@ -5,11 +5,39 @@
 
 from __future__ import annotations
 
+import atexit
 import queue
 import threading
+import weakref
 from typing import Any, Callable
 
 from .clock import Clock
+
+# 프로세스에 살아 있는 풀. Guard를 닫지 않고 버려도(요청마다 Guard를 만드는
+# 패턴) 워커 스레드가 프로세스 수명 내내 남지 않도록 atexit에서 정리한다
+# (감사 G-1).
+_OPEN_POOLS: "weakref.WeakSet[Any]" = weakref.WeakSet()
+_OPEN_POOLS_LOCK = threading.Lock()
+
+
+def _close_all_pools() -> None:
+    """Give every live pool its sentinel so no worker outlives the process."""
+    with _OPEN_POOLS_LOCK:
+        pools = list(_OPEN_POOLS)
+    for pool in pools:
+        try:
+            pool.close(wait=True, timeout=0.5)
+        except Exception:  # noqa: BLE001 - atexit must never raise
+            pass
+
+
+atexit.register(_close_all_pools)
+
+
+def open_pool_count() -> int:
+    """Number of pools that have not been closed (tests and doctor)."""
+    with _OPEN_POOLS_LOCK:
+        return len(_OPEN_POOLS)
 
 
 class Task:
@@ -160,6 +188,8 @@ class BoundedWorkerPool:
         self._closed = False
         self._starts: dict[int, float] = {}
         self.last_reject_warning: str | None = None
+        with _OPEN_POOLS_LOCK:
+            _OPEN_POOLS.add(self)
 
     # ------------------------------------------------------------- admission
     def admit(self, wait: float | None) -> Admission | None:
@@ -268,6 +298,8 @@ class BoundedWorkerPool:
         with self._cond:
             self._closed = True
             self._cond.notify_all()
+        with _OPEN_POOLS_LOCK:
+            _OPEN_POOLS.discard(self)
         for _ in self._workers:
             self._queue.put(None)
         if wait:
@@ -275,6 +307,7 @@ class BoundedWorkerPool:
             for thread in list(self._workers):
                 remaining = None if deadline is None else max(0.0, deadline - self.clock.monotonic())
                 thread.join(timeout=remaining)
+        self._workers = [thread for thread in self._workers if thread.is_alive()]
 
 
 class LeaseBulkhead:

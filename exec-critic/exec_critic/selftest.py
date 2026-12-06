@@ -233,7 +233,8 @@ def _parallel_verify(repo, attempt_id, state_dir, count):
     command = [sys.executable, "-m", "exec_critic", "verify", "--repo", repo,
                "--attempt", attempt_id, "--state-dir", state_dir, "--json"]
     processes = [subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
-                                  stderr=subprocess.PIPE, text=True)
+                                  stderr=subprocess.PIPE, text=True,
+                                  encoding="utf-8", errors="replace")
                  for _ in range(int(count))]
     rounds = []
     verdicts = []

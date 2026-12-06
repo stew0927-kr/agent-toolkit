@@ -13,14 +13,28 @@ are absent (normal developer use) it does nothing.
 import json
 import os
 import sys
+import threading
+
+#: Per-process install guard. Deliberately *not* an environment variable: a
+#: variable is inherited by child processes, which would let a verification
+#: script opt its children out of the audit hook simply by spawning Python.
+_INSTALLED = False
+
+_PYTHON_NAMES = {"py", "py.exe"}
+
+
+def _looks_like_python(program):
+    base = os.path.basename(str(program)).lower()
+    return base.startswith("python") or base in _PYTHON_NAMES
 
 
 def _install():
+    global _INSTALLED
     root = os.environ.get("MERGE_GATE_SANDBOX")
     trace = os.environ.get("MERGE_GATE_TRACE")
-    if not root or not trace or os.environ.get("MERGE_GATE_GUARD_DONE") == "1":
+    if not root or not trace or _INSTALLED:
         return
-    os.environ["MERGE_GATE_GUARD_DONE"] = "1"
+    _INSTALLED = True
 
     try:
         root = os.path.realpath(root)
@@ -42,9 +56,23 @@ def _install():
         except Exception:
             pass
 
+    # One gap line per reason is enough for the report; a test suite that runs
+    # git a thousand times should not produce a thousand identical findings.
+    gaps_emitted = set()
+
+    def emit_gap(reason, detail="", *, blocking=False):
+        key = (reason, str(detail)[:80])
+        if key in gaps_emitted:
+            return
+        if len(gaps_emitted) >= 50:
+            return
+        gaps_emitted.add(key)
+        emit("guard_gap", reason=reason, detail=detail, blocking=bool(blocking))
+
     emit(
         "guard_loaded",
         pid=os.getpid(),
+        ppid=os.getppid(),
         sandbox=root,
         python=sys.version.split()[0],
         flags={k: v for k, v in os.environ.items() if k.startswith("MERGE_GATE_NO_")},
@@ -75,12 +103,23 @@ def _install():
             return bool(flags & bits)
         return False
 
-    blocked = {"value": False}
+    #: Re-entrancy guard for *one* hook invocation. It is released as soon as
+    #: the exception leaves the hook, so a second violation is blocked again.
+    #: (An older version kept a permanent "already blocked" flag, so a test
+    #: could catch the first PermissionError and write freely afterwards.)
+    local = threading.local()
 
     def block(reason, path):
-        if enforce and not blocked["value"]:
-            blocked["value"] = True
+        if not enforce:
+            return
+        if getattr(local, "inside", False):
+            # Recording the violation itself must never recurse.
+            return
+        local.inside = True
+        try:
             raise PermissionError("merge-gate sandbox: " + reason + ": " + str(path))
+        finally:
+            local.inside = False
 
     def hook(event, args):
         if event == "open":
@@ -110,6 +149,14 @@ def _install():
                     if not inside(path):
                         emit("write_outside", path=path, mode=event)
                         block("filesystem mutation outside sandbox", path)
+        elif event == "os.system":
+            # A shell string cannot be audited at all: the in-process hook
+            # would never see what it writes. This is the deliberate bypass
+            # the audit demonstrated, so it is refused (and the layer drops).
+            emit_gap("os.system", str(args[0])[:200] if args else "", blocking=True)
+            block("os.system is not auditable", args[0] if args else "")
+        elif event.startswith("ctypes."):
+            emit_gap("ctypes", event, blocking=True)
         elif event in ("socket.connect", "socket.getaddrinfo", "socket.gethostbyname"):
             target = ""
             if args:
@@ -122,9 +169,17 @@ def _install():
                 block("network access", target)
         elif event == "subprocess.Popen":
             argv = []
-            if args and isinstance(args[0], (list, tuple)):
-                argv = [str(a)[:120] for a in args[0][:10]]
+            if len(args) > 1 and isinstance(args[1], (list, tuple)):
+                argv = [str(a)[:120] for a in list(args[1])[:10]]
+            elif args and isinstance(args[0], (str, bytes)):
+                argv = [os.fsdecode(args[0])[:120]]
             emit("subprocess", argv=argv)
+            program = os.path.basename(argv[0]) if argv else ""
+            if program and not _looks_like_python(program):
+                # Ordinary tools (git, echo, …) run outside the hook. They are
+                # reported, but they are not a deliberate in-process bypass;
+                # the README states that L4 only covers Python children.
+                emit_gap("non-python child process", program, blocking=False)
 
     sys.addaudithook(hook)
 
