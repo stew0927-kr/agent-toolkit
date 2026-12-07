@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import threading
 import time
 import unittest
 from pathlib import Path
 
+from agent_hooks.errors import StateError
 from agent_hooks.state import (
     MAX_READS,
     SessionState,
@@ -17,6 +20,56 @@ from agent_hooks.state import (
     file_lock,
     state_file,
 )
+
+
+def _process_exists(pid: int) -> bool:
+    """Independent liveness probe (does not use state._pid_alive).
+
+    On Windows ``os.kill(pid, 0)`` would terminate the process, so the Win32
+    API is used there instead.
+    """
+    if pid <= 0:
+        return False
+    if os.name == "nt":  # pragma: no cover - Windows 전용
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # QUERY_LIMITED_INFORMATION
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+            return bool(ok) and code.value == 259  # STILL_ACTIVE
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return True
+    return True
+
+
+def _dead_pid() -> int | None:
+    """A PID that is certainly not running right now.
+
+    The test used to hard-code 999, but hosted runners really do run a process
+    with PID 999 (systemd guests on ubuntu-latest), so the lock looked live and
+    was never stolen. A child that has just exited gives a PID that is free on
+    both Linux and Windows; the scan is a fallback for an unlucky PID reuse.
+    """
+    proc = subprocess.Popen([sys.executable, "-c", "pass"])
+    proc.wait()
+    candidates = [proc.pid]
+    candidates.extend(range(4_190_000, 4_180_000, -1))
+    for pid in candidates:
+        if pid != os.getpid() and not _process_exists(pid):
+            return pid
+    return None
 
 
 class StateFileCase(unittest.TestCase):
@@ -183,12 +236,26 @@ class DiskStateCase(unittest.TestCase):
 
     def test_stale_lock_removed(self):
         lock = self.path + ".lock"
-        Path(lock).write_text("999", encoding="utf-8")
+        pid = _dead_pid()
+        if pid is None:
+            self.skipTest("죽은 PID를 확보하지 못했습니다")
+        Path(lock).write_text(str(pid), encoding="utf-8")
         old = time.time() - 60
         os.utime(lock, (old, old))
         with file_lock(self.path, timeout=1.0, stale=5.0):
             pass
         self.assertFalse(os.path.exists(lock))
+
+    def test_live_lock_is_not_stolen(self):
+        """오래돼도 홀더가 살아 있으면 락을 빼앗지 않는다(경계 반대편)."""
+        lock = self.path + ".lock"
+        Path(lock).write_text(str(os.getpid()), encoding="utf-8")
+        old = time.time() - 600
+        os.utime(lock, (old, old))
+        with self.assertRaises(StateError):
+            with file_lock(self.path, timeout=0.2, stale=5.0):
+                pass
+        self.assertTrue(os.path.exists(lock))
 
     def test_no_lock_left_on_exception(self):
         with self.assertRaises(RuntimeError):

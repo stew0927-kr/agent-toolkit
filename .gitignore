@@ -1,0 +1,51 @@
+# 모노레포 루트 .gitignore
+#
+# 도구별 .gitignore가 폴더 안을 덮지만, 루트에서 바로 `python -m …`을 돌리거나
+# 새 도구(stream-guard·budgetctl)처럼 아직 자기 .gitignore가 없는 폴더의
+# 산출물이 커밋되는 것을 막는다. `.pyc` 19개가 저장소에 들어와 있던 사고의 재발 방지.
+
+# --- Python 바이트코드·캐시 ---
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# --- 가상환경·패키징 ---
+.venv/
+venv/
+env/
+*.egg-info/
+build/
+dist/
+
+# --- 도구 런타임 상태(홈 디렉터리 기본값을 저장소에서 돌린 경우) ---
+.budgetctl/
+.stream-guard/
+.exec-critic/
+.codegraph/
+.circuit-guard/
+.agent-hooks/
+
+# --- 로컬 DB·저널 ---
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# --- 임시 산출물 ---
+tmp/
+*.tmp
+reports/tmp/
+
+# --- OS·에디터 ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

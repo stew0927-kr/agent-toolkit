@@ -483,7 +483,17 @@ def _cmd_selftest(args: argparse.Namespace) -> int:
         f"{'PASS' if s['ok'] else 'FAIL'}  {s['id']}  {s['name']}"
         + ("" if s["ok"] else f"  ({s['detail']})") for s in report["scenarios"])
     human += f"\n{report['passed']}/{report['total']} 통과"
+    if report.get("stuck_at"):
+        human += f"\n교착: {report['stuck_at']} — 남은 시나리오는 실행하지 않았습니다"
     _emit(args, report, human)
+    if report.get("stuck_at"):
+        # The scenario that blocked left threads behind; returning normally
+        # would hang again in interpreter shutdown waiting for them.
+        try:
+            sys.stdout.flush()
+            sys.stderr.flush()
+        finally:
+            os._exit(EXIT_SELFTEST)
     return EXIT_OK if report["failed"] == 0 else EXIT_SELFTEST
 
 

@@ -12,6 +12,7 @@ are absent (normal developer use) it does nothing.
 
 import json
 import os
+import shlex
 import sys
 import threading
 
@@ -24,8 +25,36 @@ _PYTHON_NAMES = {"py", "py.exe"}
 
 
 def _looks_like_python(program):
-    base = os.path.basename(str(program)).lower()
+    # \"/\" normalization keeps this working when a Windows path is inspected
+    # on another platform (tests) or the other way round.
+    base = os.path.basename(str(program).replace("\\", "/")).lower()
     return base.startswith("python") or base in _PYTHON_NAMES
+
+
+def _audit_argv(args):
+    """Return the command tokens carried by a ``subprocess.Popen`` audit event.
+
+    POSIX raises the event with the list the caller passed, but Windows
+    flattens a list into one command-line string (``list2cmdline``) *before*
+    raising it, with ``executable`` left as ``None`` for ``shell=False``. An
+    earlier version only looked at ``args[1]`` when it was a list and fell back
+    to ``args[0]`` otherwise, so on Windows it saw no program at all and no
+    non-Python child was ever reported (no ``ISO_GUARD_SCOPE`` note).
+    """
+    if len(args) < 2:
+        return []
+    raw = args[1]
+    if isinstance(raw, (list, tuple)):
+        return [str(item)[:120] for item in list(raw)[:10]]
+    if isinstance(raw, bytes):
+        raw = os.fsdecode(raw)
+    if isinstance(raw, str):
+        try:
+            tokens = shlex.split(raw, posix=False)
+        except ValueError:
+            tokens = raw.split()
+        return [token.strip('"')[:120] for token in tokens[:10]]
+    return []
 
 
 def _install():
@@ -174,11 +203,7 @@ def _install():
             if not allow_network:
                 block("network access", target)
         elif event == "subprocess.Popen":
-            argv = []
-            if len(args) > 1 and isinstance(args[1], (list, tuple)):
-                argv = [str(a)[:120] for a in list(args[1])[:10]]
-            elif args and isinstance(args[0], (str, bytes)):
-                argv = [os.fsdecode(args[0])[:120]]
+            argv = _audit_argv(args)
             emit("subprocess", argv=argv)
             program = os.path.basename(argv[0]) if argv else ""
             if program and not _looks_like_python(program):

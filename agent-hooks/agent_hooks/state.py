@@ -115,7 +115,10 @@ def file_lock(target: str | os.PathLike[str], timeout: float = 2.0, stale: float
                 try:
                     os.unlink(lock_path)
                 except OSError:
-                    pass
+                    # Windows: the holder may be mid-delete. Without this pause
+                    # the loop would spin on the same stale file until the
+                    # deadline instead of letting the deletion finish.
+                    time.sleep(0.005)
                 continue
 
             if time.monotonic() > deadline:

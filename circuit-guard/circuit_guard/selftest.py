@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import random
+import sys
 import tempfile
+import threading
+import traceback
 from typing import Any, Callable
 
 from .clock import ManualClock, Session
@@ -42,6 +45,54 @@ def _close_scenario_guards() -> None:
             guard.close(wait=False)
         except Exception:  # noqa: BLE001 - cleanup must not mask a result
             pass
+
+
+#: One scenario may take milliseconds; 60 s means "blocked", not "slow".
+SCENARIO_TIMEOUT_S = 60.0
+
+
+def _progress(text: str) -> None:
+    """Diagnostics go to stderr so `--json` stays pure (contract)."""
+    try:
+        sys.stderr.write(text.rstrip("\n") + "\n")
+        sys.stderr.flush()
+    except Exception:  # noqa: BLE001 - logging must never break the run
+        pass
+
+
+def _run_scenario(fn: Callable[[], None], scenario_id: str,
+                  timeout: float) -> tuple[bool, str, bool]:
+    """Run one scenario with a deadline. Returns (ok, detail, stuck)."""
+    box: dict[str, Any] = {}
+
+    def target() -> None:
+        try:
+            fn()
+            box["ok"] = True
+        except BaseException as exc:   # noqa: BLE001 - 실패 사유를 남긴다
+            box["error"] = exc
+
+    thread = threading.Thread(target=target, name=f"cg-selftest-{scenario_id}", daemon=True)
+    thread.start()
+    thread.join(max(0.001, float(timeout)))
+    if thread.is_alive():
+        return False, f"시나리오가 {timeout:g}초 안에 끝나지 않았습니다(교착·무한 대기 의심)", True
+    if box.get("ok"):
+        return True, "", False
+    return False, repr(box.get("error")), False
+
+
+def _thread_stacks() -> str:
+    """Every live thread's stack, for a hang nobody can reproduce locally."""
+    frames = sys._current_frames()
+    lines = ["--- 남은 스레드 덤프 ---"]
+    for thread in threading.enumerate():
+        frame = frames.get(thread.ident)
+        if frame is None:
+            continue
+        lines.append(f"--- thread {thread.name} (daemon={thread.daemon})")
+        lines.extend(line.rstrip("\n") for line in traceback.format_stack(frame))
+    return "\n".join(lines)
 
 
 def _fail(guard: Guard, times: int = 1, name: str = "s", duration: float = 0.1) -> None:
@@ -511,21 +562,31 @@ SCENARIOS: list[tuple[str, str, Callable[[], None]]] = [
 
 def run_selftest(only: str | None = None) -> dict[str, Any]:
     results: list[dict[str, Any]] = []
+    stuck_at: str | None = None
     for scenario_id, name, fn in SCENARIOS:
         if only and only.upper() not in (scenario_id.upper(),):
             continue
-        try:
-            fn()
-            results.append({"id": scenario_id, "name": name, "ok": True, "detail": ""})
-        except Exception as exc:   # noqa: BLE001 - 실패 사유를 남긴다
-            results.append({"id": scenario_id, "name": name, "ok": False, "detail": repr(exc)})
-        finally:
+        _progress(f"selftest: {scenario_id} {name}")
+        ok, detail, stuck = _run_scenario(fn, scenario_id, SCENARIO_TIMEOUT_S)
+        if stuck:
+            # A deadlock or an unbounded wait would otherwise hang the whole
+            # command until CI cancels the job with no clue which scenario
+            # blocked (only bounded scenarios let the log say it).
+            stuck_at = scenario_id
+            _progress(_thread_stacks())
+            results.append({"id": scenario_id, "name": name, "ok": False, "detail": detail})
             _close_scenario_guards()
+            break
+        results.append({"id": scenario_id, "name": name, "ok": ok, "detail": detail})
+        _close_scenario_guards()
     passed = sum(1 for r in results if r["ok"])
-    return {
+    report: dict[str, Any] = {
         "schema": "circuit-guard.selftest/1",
         "passed": passed,
         "failed": len(results) - passed,
         "total": len(results),
         "scenarios": results,
     }
+    if stuck_at is not None:
+        report["stuck_at"] = stuck_at
+    return report

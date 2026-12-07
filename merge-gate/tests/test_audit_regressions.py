@@ -279,6 +279,31 @@ class GitErrorTests(unittest.TestCase):
 
 
 class IsolationHookTests(GitRepoTestCase):
+    def test_sandbox_reads_windows_style_audit_event(self):
+        """Windows flattens the argv list into one string before the audit event.
+
+        With ``args[1]`` a string and ``executable == None`` the old extractor
+        saw no program, so a non-Python child produced no ISO_GUARD_SCOPE note
+        on windows-latest (ubuntu passed because the list survives there).
+        """
+        import importlib.util
+
+        path = Path(__file__).resolve().parent.parent / "merge_gate" / "_sandbox" / "sitecustomize.py"
+        spec = importlib.util.spec_from_file_location("merge_gate_sandbox_under_test", path)
+        module = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(module)
+
+        windows_event = (None, "cmd /c exit 0", None, {"PATH": "x"})
+        self.assertEqual(module._audit_argv(windows_event), ["cmd", "/c", "exit", "0"])
+        posix_event = (None, ["true"], None, None)
+        self.assertEqual(module._audit_argv(posix_event), ["true"])
+        quoted = (None, '"C:\\Program Files\\Python\\python.exe" -E probe.py', None, None)
+        self.assertEqual(module._audit_argv(quoted)[:2],
+                         ["C:\\Program Files\\Python\\python.exe", "-E"])
+        self.assertFalse(module._looks_like_python(module._audit_argv(windows_event)[0]))
+        self.assertTrue(module._looks_like_python(module._audit_argv(quoted)[0]))
+
     def test_write_outside_is_blocked_every_time(self):
         target = self.repo.parent / "merge-gate-outside.txt"
         self.addCleanup(lambda: target.unlink() if target.exists() else None)
