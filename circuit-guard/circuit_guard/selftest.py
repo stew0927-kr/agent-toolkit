@@ -2,12 +2,8 @@
 
 from __future__ import annotations
 
-import os
 import random
-import sys
 import tempfile
-import threading
-import traceback
 from typing import Any, Callable
 
 from .clock import ManualClock, Session
@@ -46,77 +42,6 @@ def _close_scenario_guards() -> None:
             guard.close(wait=False)
         except Exception:  # noqa: BLE001 - cleanup must not mask a result
             pass
-
-
-#: One scenario may take milliseconds; 60 s means "blocked", not "slow".
-SCENARIO_TIMEOUT_S = 60.0
-
-#: exit code of `selftest` when a scenario blocks (cli.EXIT_SELFTEST).
-STUCK_EXIT_CODE = 8
-
-_WATCHDOG: dict[str, Any] = {}
-
-
-def _progress(text: str) -> None:
-    """Diagnostics go to stderr so `--json` stays pure (contract)."""
-    try:
-        sys.stderr.write(text.rstrip("\n") + "\n")
-        sys.stderr.flush()
-    except Exception:  # noqa: BLE001 - logging must never break the run
-        pass
-
-
-def _watchdog_begin(label: str, timeout: float | None = None) -> None:
-    """Guard the scenario that is about to run in *this* (main) thread.
-
-    Scenarios run where the caller runs them, so they cannot change their own
-    behaviour just to satisfy the watchdog. The monitor only reports: when the
-    deadline passes it prints the label and every thread's stack, flushes, and
-    ends the process with the selftest exit code. Before this, a blocked
-    scenario hung the whole CI step for 30 minutes and the buffered output —
-    including which scenario it was — was lost with it.
-    """
-    limit = SCENARIO_TIMEOUT_S if timeout is None else float(timeout)
-    done = threading.Event()
-
-    def monitor() -> None:
-        if done.wait(max(0.001, limit)):
-            return
-        _progress(f"selftest: {label} — {limit:g}초 안에 끝나지 않았습니다(교착·무한 대기 의심)")
-        _progress(_thread_stacks())
-        try:
-            sys.stdout.flush()
-            sys.stderr.flush()
-        finally:
-            os._exit(STUCK_EXIT_CODE)
-
-    thread = threading.Thread(target=monitor, name="cg-selftest-watchdog", daemon=True)
-    thread.start()
-    _WATCHDOG["done"] = done
-    _WATCHDOG["thread"] = thread
-
-
-def _watchdog_end() -> None:
-    done = _WATCHDOG.pop("done", None)
-    thread = _WATCHDOG.pop("thread", None)
-    if done is not None:
-        done.set()
-    if thread is not None:
-        thread.join(timeout=5.0)
-
-
-
-def _thread_stacks() -> str:
-    """Every live thread's stack, for a hang nobody can reproduce locally."""
-    frames = sys._current_frames()
-    lines = ["--- 남은 스레드 덤프 ---"]
-    for thread in threading.enumerate():
-        frame = frames.get(thread.ident)
-        if frame is None:
-            continue
-        lines.append(f"--- thread {thread.name} (daemon={thread.daemon})")
-        lines.extend(line.rstrip("\n") for line in traceback.format_stack(frame))
-    return "\n".join(lines)
 
 
 def _fail(guard: Guard, times: int = 1, name: str = "s", duration: float = 0.1) -> None:
@@ -589,17 +514,13 @@ def run_selftest(only: str | None = None) -> dict[str, Any]:
     for scenario_id, name, fn in SCENARIOS:
         if only and only.upper() not in (scenario_id.upper(),):
             continue
-        _progress(f"selftest: {scenario_id} {name}")
-        _watchdog_begin(f"{scenario_id} {name}")
         try:
             fn()
-            ok, detail = True, ""
+            results.append({"id": scenario_id, "name": name, "ok": True, "detail": ""})
         except Exception as exc:   # noqa: BLE001 - 실패 사유를 남긴다
-            ok, detail = False, repr(exc)
+            results.append({"id": scenario_id, "name": name, "ok": False, "detail": repr(exc)})
         finally:
-            _watchdog_end()
             _close_scenario_guards()
-        results.append({"id": scenario_id, "name": name, "ok": ok, "detail": detail})
     passed = sum(1 for r in results if r["ok"])
     return {
         "schema": "circuit-guard.selftest/1",

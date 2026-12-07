@@ -484,13 +484,6 @@ def _cmd_selftest(args: argparse.Namespace) -> int:
         + ("" if s["ok"] else f"  ({s['detail']})") for s in report["scenarios"])
     human += f"\n{report['passed']}/{report['total']} 통과"
     _emit(args, report, human)
-    # 지금 파이프로 내보낸다. 종료 단계에서 무언가 막히면(그러면 프로세스가 끝나지
-    # 않는다) 버퍼가 통째로 사라져 로그에 아무것도 남지 않는다.
-    try:
-        sys.stdout.flush()
-        sys.stderr.flush()
-    except Exception:  # noqa: BLE001
-        pass
     return EXIT_OK if report["failed"] == 0 else EXIT_SELFTEST
 
 
