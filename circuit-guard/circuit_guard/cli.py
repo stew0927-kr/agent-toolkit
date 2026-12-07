@@ -576,6 +576,13 @@ COMMANDS = {
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    # [DIAG] 교착 재현용 임시 계측: 30초 뒤 전 스레드 스택을 남기고 종료한다.
+    try:
+        import faulthandler
+        import sys as _sys
+        faulthandler.dump_traceback_later(30, exit=True, file=_sys.stderr)
+    except Exception:
+        pass
     for stream in (sys.stdout, sys.stderr):
         try:
             stream.reconfigure(encoding="utf-8", errors="replace")   # cp949 콘솔 보호
