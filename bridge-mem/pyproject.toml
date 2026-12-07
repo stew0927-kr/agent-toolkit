@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bridge-mem"
+version = "0.1.0"
+description = "Minimal agent memory: chained notes, BM25+cosine RRF, chronological two-tier render (stdlib only)"
+requires-python = ">=3.10"
+dependencies = []
+readme = "README.md"
+keywords = ["memory", "rag", "sqlite", "fts5", "rrf", "stdlib"]
+
+[project.scripts]
+bridge-mem = "bridge_mem.cli:main"
+
+[tool.setuptools]
+packages = ["bridge_mem"]

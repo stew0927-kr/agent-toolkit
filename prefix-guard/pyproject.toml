@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prefix-guard"
+version = "0.1.0"
+description = "Prompt-cache prefix contract linter and cache-hit meter for OpenAI/Anthropic request snapshots (stdlib only)"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+prefix-guard = "prefix_guard.cli:main"

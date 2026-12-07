@@ -1,0 +1,5 @@
+# 루트 .gitattributes의 최소 사본. 루트가 이미 * text=auto eol=lf를 강제하므로
+# 이 파일은 도구 폴더만 따로 복사될 때를 위한 것이다(전체 규칙을 대체하지 않는다).
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf

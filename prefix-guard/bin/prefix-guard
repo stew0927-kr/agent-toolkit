@@ -1,0 +1,4 @@
+#!/bin/sh
+# 체크아웃에서도 설치본에서도 동작한다.
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PYTHONPATH="$here/..${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m prefix_guard "$@"

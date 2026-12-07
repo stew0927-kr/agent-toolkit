@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+reports/
+*.audit.jsonl
+.coverage
+.pytest_cache/
