@@ -2,7 +2,7 @@ name: ci
 
 # 모노레포 루트 CI.
 # - 바뀐 도구만 골라 테스트하고, 워크플로 자체·루트 파일·README 등 도구 밖 경로가 바뀌거나
-#   workflow_dispatch 이면 8개 도구를 전부 돌린다.
+#   workflow_dispatch 이면 10개 도구를 전부 돌린다.
 # - 각 도구는 폴더 = 프로그램이라 `working-directory: <도구>`에서 표준 unittest를 돌린다.
 #   (외부 패키지 0개 → actions/setup-python@v5 만 쓴다. pytest 설치는 하지 않는다.)
 
@@ -62,6 +62,8 @@ jobs:
               "exec-critic",
               "circuit-guard",
               "run-journal",
+              "stream-guard",
+              "budgetctl",
           ]
           out_path = os.environ["GITHUB_OUTPUT"]
           event = os.environ.get("EVENT_NAME", "")
@@ -88,7 +90,7 @@ jobs:
 
 
           if event == "workflow_dispatch":
-              emit(TOOLS, "workflow_dispatch → 전체 8개 도구")
+              emit(TOOLS, "workflow_dispatch → 전체 10개 도구")
 
           if event == "pull_request":
               if not base or not head:
@@ -211,6 +213,17 @@ jobs:
               python -m run_journal selftest
               python -m run_journal --db "$db" init
               python -m run_journal --db "$db" doctor
+              ;;
+            stream-guard)
+              # 부분 결과 저장소는 홈이 아니라 러너 임시 디렉터리에 둔다.
+              python -m stream_guard selftest
+              python -m stream_guard doctor --state-dir "$RUNNER_TEMP/stream-guard-state"
+              ;;
+            budgetctl)
+              # 원장도 러너 임시 디렉터리의 새 DB로 점검한다(홈 오염 방지).
+              python -m budgetctl --db "$db" init
+              python -m budgetctl --db "$db" doctor
+              python -m budgetctl selftest
               ;;
             *)
               echo "unknown tool: ${{ matrix.tool }}" >&2
