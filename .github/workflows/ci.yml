@@ -64,6 +64,8 @@ jobs:
               "run-journal",
               "stream-guard",
               "budgetctl",
+              "prefix-guard",
+              "bridge-mem",
           ]
           out_path = os.environ["GITHUB_OUTPUT"]
           event = os.environ.get("EVENT_NAME", "")
@@ -90,7 +92,7 @@ jobs:
 
 
           if event == "workflow_dispatch":
-              emit(TOOLS, "workflow_dispatch → 전체 10개 도구")
+              emit(TOOLS, "workflow_dispatch → 전체 12개 도구")
 
           if event == "pull_request":
               if not base or not head:
@@ -224,6 +226,15 @@ jobs:
               python -m budgetctl --db "$db" init
               python -m budgetctl --db "$db" doctor
               python -m budgetctl selftest
+              ;;
+            prefix-guard)
+              python -m prefix_guard selftest
+              python -m prefix_guard doctor
+              ;;
+            bridge-mem)
+              python -m bridge_mem selftest
+              python -m bridge_mem --db "$db" init
+              python -m bridge_mem --db "$db" doctor
               ;;
             *)
               echo "unknown tool: ${{ matrix.tool }}" >&2
