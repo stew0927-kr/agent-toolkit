@@ -16,8 +16,15 @@ from .clock import Clock
 # 프로세스에 살아 있는 풀. Guard를 닫지 않고 버려도(요청마다 Guard를 만드는
 # 패턴) 워커 스레드가 프로세스 수명 내내 남지 않도록 atexit에서 정리한다
 # (감사 G-1).
+#
+# RLock인 이유: `_OPEN_POOLS.add(pool)`은 그 순간 마지막 참조가 끊긴 Guard의
+# `weakref.finalize`를 **같은 스레드에서 즉시** 실행할 수 있고, 그 finalizer가
+# `_safe_close_pool` → `pool.close()`로 이 락을 다시 잡는다. 일반 Lock이면
+# 재진입에서 영원히 막힌다 — windows-latest에서 circuit-guard selftest S13이
+# 이 자리에서 걸려 30분 워크플로 타임아웃으로 끝났다(faulthandler 스택:
+# _weakrefset.add → weakref.__call__ → _safe_close_pool → close → 락 대기).
 _OPEN_POOLS: "weakref.WeakSet[Any]" = weakref.WeakSet()
-_OPEN_POOLS_LOCK = threading.Lock()
+_OPEN_POOLS_LOCK = threading.RLock()
 
 
 def _close_all_pools() -> None:
