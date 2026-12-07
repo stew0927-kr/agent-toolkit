@@ -486,6 +486,13 @@ def _cmd_selftest(args: argparse.Namespace) -> int:
     if report.get("stuck_at"):
         human += f"\n교착: {report['stuck_at']} — 남은 시나리오는 실행하지 않았습니다"
     _emit(args, report, human)
+    # 출력을 지금 파이프로 내보낸다. 인터프리터 종료 단계에서 무언가 막혀도
+    # (그러면 프로세스가 끝나지 않아 버퍼가 통째로 사라진다) 결과가 로그에 남는다.
+    try:
+        sys.stdout.flush()
+        sys.stderr.flush()
+    except Exception:  # noqa: BLE001
+        pass
     if report.get("stuck_at"):
         # The scenario that blocked left threads behind; returning normally
         # would hang again in interpreter shutdown waiting for them.

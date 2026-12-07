@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import textwrap
@@ -47,15 +48,21 @@ class SelftestBoundsTests(unittest.TestCase):
         proc = subprocess.run(
             [sys.executable, "-c", script],
             capture_output=True,
-            text=True,
+            # Windows 러너의 기본 로케일은 cp1252라 한국어 UTF-8 출력이
+            # _readerthread에서 UnicodeDecodeError로 끊긴다(그러면 stdout=None).
+            encoding="utf-8",
+            errors="replace",
+            env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"},
             timeout=60,
         )
         self.assertEqual(proc.returncode, 8, proc.stderr)
-        self.assertIn("S99", proc.stdout)
-        self.assertIn("교착", proc.stdout)
+        stdout = proc.stdout or ""
+        stderr = proc.stderr or ""
+        self.assertIn("S99", stdout)
+        self.assertIn("교착", stdout)
         # 진행 로그는 stderr로 가고, 덤프에 잠든 스레드가 보여야 한다.
-        self.assertIn("S99", proc.stderr)
-        self.assertIn("남은 스레드 덤프", proc.stderr)
+        self.assertIn("S99", stderr)
+        self.assertIn("남은 스레드 덤프", stderr)
 
     def test_thread_stacks_names_live_threads(self):
         import threading
