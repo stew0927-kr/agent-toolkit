@@ -105,6 +105,19 @@ def _is_busy(exc: BaseException) -> bool:
     return "locked" in text or "busy" in text
 
 
+def _as_store_error(exc: sqlite3.Error) -> StoreError:
+    """sqlite 예외를 호출자가 구분할 수 있는 하나의 타입으로 바꾼다.
+
+    잠김은 `StoreBusy`(재시도 가치 있음), 그 밖의 손상(`disk image is
+    malformed`, `no such table`)은 `StoreError`다. 어느 쪽이든 원 타입이
+    `invoke` 밖으로 새면 호출은 이미 끝났는데 결과를 못 받는 상태가 된다.
+    """
+    if _is_busy(exc):
+        return StoreBusy(str(exc))
+    name = getattr(exc, "sqlite_errorname", None) or type(exc).__name__
+    return StoreError(str(exc), sqlite_code=str(name))
+
+
 def _row_to_breaker(row: sqlite3.Row | None) -> BreakerRow | None:
     if row is None:
         return None
@@ -312,7 +325,11 @@ class SqliteStore(Store):
                     conn.execute("BEGIN IMMEDIATE")
                     break
                 except sqlite3.OperationalError as exc:
-                    if not _is_busy(exc) or attempts >= 5:
+                    if not _is_busy(exc):
+                        # 잠김이 아닌 실패(`unable to open database file` 등)를
+                        # StoreBusy로 보고하면 호출자는 재시도할 일로 오해한다.
+                        raise _as_store_error(exc) from exc
+                    if attempts >= 5:
                         raise StoreBusy(str(exc)) from exc
                     attempts += 1
                     pause = min(0.05, 0.005 * (2 ** attempts))
@@ -331,7 +348,19 @@ class SqliteStore(Store):
         self._local.depth = 1
         try:
             yield
-            conn.execute("COMMIT")
+            try:
+                conn.execute("COMMIT")
+            except sqlite3.Error as exc:
+                raise _as_store_error(exc) from exc
+        except sqlite3.Error as exc:
+            # `disk image is malformed`, `no such table` 같은 저장소 손상도
+            # 호출자에게 StoreError로 전달한다. 날 sqlite 예외가 그대로 새면
+            # 호출 결과를 받지 못한 채 부작용만 남는다(audit G1).
+            try:
+                conn.execute("ROLLBACK")
+            except sqlite3.Error:
+                pass
+            raise _as_store_error(exc) from exc
         except BaseException:
             try:
                 conn.execute("ROLLBACK")

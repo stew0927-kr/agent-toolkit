@@ -11,7 +11,7 @@ import os
 import tokenize
 
 from .model import ScannedFile
-from .util import is_within, module_info, sha256_bytes, to_posix
+from .util import is_within, module_info, sha256_bytes, sha256_file, to_posix
 
 DEFAULT_EXCLUDES = {
     ".git", ".hg", ".svn", ".codegraph", "__pycache__", ".venv", "venv",
@@ -139,7 +139,14 @@ def scan(root: str, *, excludes: tuple[str, ...] = (), include_tests: bool = Tru
             warning = None
             if size > max_file_bytes:
                 warning = "W_FILE_TOO_LARGE"
-                digest = ""
+                # 내용은 메모리에 올리지 않되 신선도 판정용 전체 해시는 스트리밍으로
+                # 계산한다. 크기+mtime만 비교하던 예전 분기는 같은 길이로 고치고
+                # 시각을 되돌린 편집을 놓쳤다(audit E1).
+                try:
+                    digest = sha256_file(full)
+                except OSError as exc:
+                    warnings.append(("W_IGNORED_PATH", "%s: %s" % (child_rel, exc)))
+                    digest = ""
             else:
                 try:
                     with open(full, "rb") as handle:

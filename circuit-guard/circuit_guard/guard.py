@@ -16,7 +16,7 @@ from .bulkhead import BoundedWorkerPool, LeaseBulkhead, ThreadBudget
 from .clock import Clock, RealClock, Session
 from .deadline import HARD_GRACE, Deadline
 from .errors import (BulkheadFullError, CallFailedError, CallTimeoutError, CircuitOpenError,
-                     ConfigError, StoreBusy, UnknownStateError)
+                     ConfigError, StoreBusy, StoreError, UnknownStateError)
 from .outcome import Classification, Outcome, classify_exception, classify_value, is_slow
 from .policy import (BreakerPolicy, BulkheadPolicy, GuardConfig, RetryPolicy,
                      load as load_config, validate_bulkhead, validate_policy, validate_retry)

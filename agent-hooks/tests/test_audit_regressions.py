@@ -258,5 +258,80 @@ class AuditRotationTests(unittest.TestCase):
             self.assertTrue(Path(str(path) + ".1").exists())
 
 
+class GuardStateProtectionTests(unittest.TestCase):
+    """audit B4 — 에이전트가 가드 자신의 상태(read-first 기록)를 위조하지 못한다."""
+
+    def test_state_file_edit_is_denied(self):
+        config = Config.default(project_root=str(ROOT))
+        for path in (
+            ".claude/agent-hooks/state/session.json",
+            str(ROOT / ".claude/agent-hooks/state/session.json"),
+            ".claude/agent-hooks/audit.jsonl",
+        ):
+            with self.subTest(path=path):
+                decision = pre_edit(
+                    {
+                        "tool_name": "Write",
+                        "tool_input": {"file_path": path, "content": '{"reads": {}}'},
+                        "cwd": str(ROOT),
+                    },
+                    config,
+                )
+                self.assertEqual(decision.action, DENY, decision.message())
+
+    def test_state_file_cannot_be_forged_from_bash(self):
+        for command in (
+            "echo '{\"reads\": {}}' > .claude/agent-hooks/state/s1.json",
+            "printf x >> .claude/agent-hooks/state/s1.json",
+            "python3 -c \"open('.claude/agent-hooks/state/s1.json','w').write('{}')\"",
+            "rm .claude/agent-hooks/state/s1.json",
+            "echo x > .claude/agent-hooks/audit.jsonl",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(bash(command).action, DENY)
+        # 같은 디렉터리의 다른 파일이나 일반 파일까지 막지는 않는다.
+        self.assertEqual(bash("echo x > notes/other.json").action, ALLOW)
+
+
+class ReadonlyWindowsProfileTests(unittest.TestCase):
+    """audit B 3-3 — readonly-eval 프로필이 Windows 기본 세에서도 쓸 수 있어야 한다."""
+
+    def _readonly(self) -> Config:
+        return Config.default(profile="readonly-eval", project_root=str(ROOT))
+
+    def test_windows_read_commands_are_allowed(self):
+        config = self._readonly()
+        for command in (
+            "dir",
+            "dir /b",
+            "type README.md",
+            "findstr TODO src\\*.py",
+            "where python",
+            "Get-ChildItem -Path .",
+            "Get-Content README.md",
+            "Select-String -Pattern TODO -Path src\\*.py",
+            "Get-ChildItem | Select-Object Name",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(bash(command, config).action, ALLOW, command)
+
+    def test_windows_null_redirect_is_not_a_write(self):
+        config = self._readonly()
+        for command in ("ls >NUL", "ls 2>nul", "Get-ChildItem >$null", "ls -la 2>/dev/null"):
+            with self.subTest(command=command):
+                self.assertEqual(bash(command, config).action, ALLOW, command)
+
+    def test_windows_writes_are_still_denied(self):
+        config = self._readonly()
+        for command in (
+            "Remove-Item -Recurse -Force C:\\work",
+            "dir /s /b > list.txt",
+            "Set-Content -Path out.txt -Value x",
+            "type README.md > copy.md",
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(bash(command, config).action, DENY, command)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -55,5 +55,31 @@ class SelftestCorpusTest(unittest.TestCase):
             self.assertEqual(bucket["fail"], 0, category)
 
 
+class SymlinkFixtureTest(unittest.TestCase):
+    """audit B 6-2 — 심링크를 만들 수 없는 호스트(Windows 비관리자)에서는 건너뛴다."""
+
+    def test_symlink_case_requires_symlink_support(self):
+        spec = {"name": "43_symlink_escape", "category": "bypass",
+                "after_freeze": {"symlink": {"src/shop/evil.py": "/etc/passwd"}},
+                "expect": {"accept": False}}
+        self.assertTrue(selftest._needs_symlink(spec))
+        self.assertFalse(selftest._needs_symlink({"name": "00_base_pass"}))
+
+    def test_case_is_skipped_when_symlink_is_unavailable(self):
+        original = selftest._symlink_supported
+        selftest._symlink_supported = lambda: False
+        try:
+            result = selftest.run(case_name="43_symlink_escape")
+        finally:
+            selftest._symlink_supported = original
+        self.assertEqual(result["cases"], 1)
+        self.assertEqual(result["failed"], [])
+        self.assertEqual(result["skipped"], 1)
+        self.assertEqual(result["results"][0]["reason"], "no_symlink")
+
+    def test_symlink_support_probe_is_a_bool(self):
+        self.assertIsInstance(selftest._symlink_supported(), bool)
+
+
 if __name__ == "__main__":
     unittest.main()

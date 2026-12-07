@@ -306,6 +306,15 @@ def pre_edit(payload: dict[str, Any], config: Config, state: SessionState | None
 # ---------------------------------------------------------------------------
 # pre-bash
 # ---------------------------------------------------------------------------
+#: 가드 배선·정책·**가드 자신의 상태**. 하나라도 에이전트가 고칠 수 있으면
+#: 가드는 자기가 쓴 규칙을 자기가 지우는 셈이 된다 — read-first 상태 파일을
+#: 위조하면 읽지 않은 파일도 편집할 수 있다(audit B4).
+_HOOK_PATH_SRC = (
+    r"\.claude[/\\](?:settings(?:\.local)?\.json|agent-hooks\.json|"
+    r"agent-hooks[/\\](?:state|audit)[^\n]*|hooks[/\\])"
+)
+_HOOK_PATH = re.compile(_HOOK_PATH_SRC, re.IGNORECASE)
+
 #: git 파괴 명령은 정규식이 아니라 argv 파서(`_git_rules`)로 본다 —
 #: `git -C dir push --force`, `git -c k=v reset --hard`, `+main` refspec 같은
 #: 우회가 정규식의 첫 구멍이었다.
@@ -337,12 +346,12 @@ BASH_RULES: list[tuple[str, re.Pattern[str], str, str]] = [
     (
         "hook-wiring-write",
         re.compile(
-            r"\.claude[/\\](?:settings(?:\.local)?\.json|agent-hooks\.json|hooks[/\\])"
-            r"[^\n]*(?:>|\brm\b|\bmv\b|\bcp\b|\btee\b|\bsed\s+-i\b|\bchmod\b|\btruncate\b)",
+            _HOOK_PATH_SRC
+            + r"[^\n]*(?:>|\brm\b|\bmv\b|\bcp\b|\btee\b|\bsed\s+-i\b|\bchmod\b|\btruncate\b)",
             re.IGNORECASE,
         ),
         DENY,
-        "에이전트 가드의 배선(.claude/settings.json, .claude/hooks, agent-hooks.json)을 바꾸는 명령입니다.",
+        "에이전트 가드의 배선(.claude/settings.json, .claude/hooks, agent-hooks.json)이나 상태 파일을 바꾸는 명령입니다.",
     ),
     (
         "pipe-to-shell",
@@ -606,7 +615,14 @@ def _readonly_deny(command: str, allowlist: Iterable[str]) -> str | None:
     if re.search(r"\bsed\b[^\n]*(?:\s-i\b|[/;#]w\s)", command):
         return "sed 파일 쓰기/치환은 읽기 전용 프로필에서 허용되지 않습니다"
     # `ls 1>/tmp/x`처럼 fd 번호가 앞에 붙은 리다이렉트도 파일 쓰기다.
-    if re.search(r"(?:^|[^&>])(?:\d)?>{1,2}(?!\s*(?:/dev/null\b|NUL\b))|&>{1,2}(?!\s*(?:/dev/null\b|NUL\b))", command, re.IGNORECASE):
+    # `/dev/null`·`NUL`·`$null`은 버리는 출력이라 읽기 전용에서도 허용한다
+    # (Windows 기본 셸의 `>$null`/`2>NUL`을 쓰기로 오탐하면 프로필 자체를 못 쓴다).
+    if re.search(
+        r"(?:^|[^&>])(?:\d)?>{1,2}(?!\s*(?:/dev/null\b|NUL\b|\$null\b))"
+        r"|&>{1,2}(?!\s*(?:/dev/null\b|NUL\b|\$null\b))",
+        command,
+        re.IGNORECASE,
+    ):
         return "출력을 파일로 쓰는 리다이렉트가 있습니다 (읽기 전용 프로필)"
     write = WRITE_EXPRESSIONS.search(command)
     if write:
@@ -617,7 +633,7 @@ def _readonly_deny(command: str, allowlist: Iterable[str]) -> str | None:
     prefixes = [str(p) for p in allowlist or ()]
     for segment in re.split(r"[;|&\n]+", command):
         seg = segment.strip()
-        if not seg or re.fullmatch(r"\d?>\s*/dev/null", seg):
+        if not seg or re.fullmatch(r"\d?>\s*(?:/dev/null|NUL|\$null)", seg, re.IGNORECASE):
             continue
         tokens = seg.split()
         while tokens and "=" in tokens[0] and not tokens[0].startswith("-"):
@@ -630,8 +646,6 @@ def _readonly_deny(command: str, allowlist: Iterable[str]) -> str | None:
     return None
 
 
-#: 가드 배선·정책 파일. 이 파일을 지우면 이 도구 자체가 사라진다.
-_HOOK_PATH = re.compile(r"\.claude[/\\](?:settings(?:\.local)?\.json|agent-hooks\.json|hooks[/\\])", re.IGNORECASE)
 _WRITEY = re.compile(
     r">|\brm\b|\bmv\b|\bcp\b|\btee\b|\bsed\s+-i\b|\bchmod\b|\btruncate\b|\bopen\s*\(|json\.dump|write_text|System\.IO|\bSet-Content\b|\bOut-File\b|\bAdd-Content\b|\bRemove-Item\b|\bdel\b|\brd\b",
     re.IGNORECASE,
@@ -720,12 +734,12 @@ def pre_bash(payload: dict[str, Any], config: Config) -> Decision:
             "명령에 자격 증명 대입으로 보이는 부분이 있습니다 — 파일로 옮기기 전에 확인하세요",
         )
 
-    # 가드 배선 자체를 지우거나 바꾸는 명령.
+    # 가드 배선·자기 상태를 지우거나 바꾸는 명령.
     if _HOOK_PATH.search(command) and _WRITEY.search(command):
         add(
             "hook-wiring-write",
             DENY,
-            "에이전트 가드의 배선(.claude/settings.json, .claude/hooks, agent-hooks.json)을 바꾸는 명령입니다",
+            "에이전트 가드의 배선(.claude/settings.json, .claude/hooks, agent-hooks.json)이나 상태 파일을 바꾸는 명령입니다",
         )
 
     return _combine(denies, warns, rule="pre-bash")

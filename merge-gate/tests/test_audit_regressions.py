@@ -384,6 +384,74 @@ class IsolationHookTests(GitRepoTestCase):
         self.assertEqual(result.error, "timeout")
         self.assertTrue(any(f.code == "ISO_TIMEOUT" for f in result.findings))
 
+    def test_exec_family_is_blocked_and_gaps_the_state_layer(self):
+        """audit A2 — os.exec*로 셸로 갈아타면 이후 쓰기는 감사되지 않는다."""
+        self.write(
+            "exec_probe.py",
+            "import os, sys\n"
+            "try:\n"
+            "    os.execv(sys.executable, [sys.executable, '-c', 'pass'])\n"
+            "    print('exec ALLOWED')\n"
+            "except PermissionError:\n"
+            "    print('exec blocked')\n"
+            "print('Ran 1 test in 0.01s')\n",
+        )
+        result = run_isolated(self.repo, f'"{sys.executable}" exec_probe.py')
+        self.assertFalse(result.layers.get("state", True), result.layers)
+        self.assertTrue(
+            any(f.code == "ISO_GUARD_GAP" and "exec" in f.message for f in result.findings),
+            result.findings,
+        )
+
+    def test_python_isolated_flags_are_gaps(self):
+        """audit A1 — `python -I`는 sitecustomize를 안 실으므로 훅이 없다."""
+        self.write(
+            "isolated_probe.py",
+            "import subprocess, sys\n"
+            "proc = subprocess.run([sys.executable, '-I', '-c', 'pass'], capture_output=True)\n"
+            "print('child rc', proc.returncode)\n"
+            "print('Ran 1 test in 0.01s')\n",
+        )
+        result = run_isolated(self.repo, f'"{sys.executable}" isolated_probe.py')
+        self.assertFalse(result.layers.get("state", True), result.layers)
+        self.assertTrue(
+            any(f.code == "ISO_GUARD_GAP" and "isolated" in f.message for f in result.findings),
+            result.findings,
+        )
+
+
+class HunklessPatchTests(unittest.TestCase):
+    """audit A4 — hunk 헤더가 없는 --patch도 added line/시크릿/경로 검사를 건너뛰지 않는다."""
+
+    def test_added_lines_without_hunk_header_are_scanned(self):
+        patch = (
+            b"--- a/leak.py\n"
+            b"+++ b/leak.py\n"
+            b"+password = 'hunter2hunter2'\n"
+            b"+print('x')\n"
+        )
+        changes = parse_unified_diff(patch)
+        self.assertEqual(len(changes), 1)
+        self.assertEqual(changes[0].path, "leak.py")
+        self.assertEqual(changes[0].added, 2)
+        report = analyze(changes, repo=".", config=load_config(None), source="patch:head")
+        self.assertEqual(report.stats["added"], 2)
+        self.assertTrue(
+            any(f.code.startswith("SECRET") and f.path == "leak.py" for f in report.findings),
+            report.findings,
+        )
+
+    def test_hunkless_patch_path_escape_is_reported(self):
+        patch = (
+            b"diff --git a/x b/x\n"
+            b"--- a/x\n"
+            b"+++ b/../../etc/passwd\n"
+            b"+x\n"
+        )
+        changes = parse_unified_diff(patch)
+        report = analyze(changes, repo=".", config=load_config(None), source="patch:head")
+        self.assertTrue(any(f.code == "PATH_ESCAPE" for f in report.findings), report.findings)
+
 
 class VersionCommandTests(unittest.TestCase):
     def test_version_subcommand(self):

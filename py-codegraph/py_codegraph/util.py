@@ -18,6 +18,7 @@ __all__ = [
 import hashlib
 import json
 import os
+import re
 import sys
 import unicodedata
 from dataclasses import dataclass
@@ -216,11 +217,44 @@ def resolve_root(path: str | None = None, *, explicit: bool = False) -> str:
 
 def _sensitive_roots() -> tuple[list[str], list[str]]:
     home = os.path.expanduser("~")
-    exact = [os.sep, home]
+    # Windows에는 드라이브가 여러 개다. `os.sep`(`\\`)만 exact에 넣으면
+    # `os.path.realpath`가 현재 드라이브 루트로 풀어 버려 `D:\` 전체를
+    # 민감 루트로 못 본다(audit B 5-1).
+    exact = list(_drive_roots())
+    exact.append(home)
     nested = [os.path.join(home, ".ssh"), os.path.join(home, ".aws"),
               os.path.join(home, ".gnupg"), os.path.join(home, ".config"),
               os.path.join(home, ".local", "share", "keyrings")]
+    if os.name == "nt":
+        # Windows 자격 증명 디렉터리(홈 기준 POSIX 목록에는 없다).
+        for base in (os.environ.get("APPDATA"), os.environ.get("LOCALAPPDATA")):
+            if base:
+                nested.extend([os.path.join(base, "gcloud"),
+                               os.path.join(base, "gh")])
     return exact, nested
+
+
+def _drive_roots() -> list[str]:
+    """마운트된 드라이브 루트 목록. POSIX에서는 `['/']` 하나다."""
+    if os.name != "nt":
+        return [os.sep]
+    roots: list[str] = []
+    listdrives = getattr(os, "listdrives", None)
+    if listdrives is not None:
+        try:
+            roots = [str(item) for item in listdrives()]
+        except OSError:  # pragma: no cover - 플랫폼 오류
+            roots = []
+    if not roots:  # pragma: no cover - listdrives가 없는 파이썬
+        for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+            candidate = letter + ":\\"
+            if os.path.isdir(candidate):
+                roots.append(candidate)
+    return roots or [os.sep]
+
+
+#: `D:`, `D:\`, `D:/` 처럼 드라이브 루트 자체를 가리키는 표기.
+_DRIVE_ROOT = re.compile(r"^[A-Za-z]:[\\/]+$")
 
 
 def is_within(root: str, path: str) -> bool:
@@ -237,8 +271,14 @@ def is_unsafe_root(path: str) -> bool:
     """Return True when ``path`` is a sensitive location (PLAN §12.2).
 
     The home directory and ``/`` match exactly; credential directories also
-    match their descendants. A project *inside* home is fine.
+    match their descendants. A project *inside* home is fine. A Windows drive
+    root other than the current one (``D:``) is sensitive too: ``os.sep`` alone
+    resolves to whichever drive the process started on, so ``init D:`` slipped
+    through and would index a whole drive without ``--unsafe-root``.
     """
+    text = str(path).strip().replace("/", "\\")
+    if _DRIVE_ROOT.match(text):
+        return True
     real = os.path.normcase(os.path.realpath(path))
     exact, nested = _sensitive_roots()
     for item in exact:

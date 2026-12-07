@@ -229,6 +229,16 @@ class Cycle2RegressionTests(LedgerCase):
         self.assertTrue(row.get("late_result"))
         self.assertEqual(self.ledger.get_outbox(item_id)["status"], "pending")
 
+    def test_claimed_outbox_item_is_marked_sent(self):
+        item_id = self.ledger.enqueue_outbox("run.failed", {"k": "v"}, now=at())
+        claimed = self.ledger.claim_outbox(limit=1, now=at())
+        self.assertEqual([row["id"] for row in claimed], [item_id])
+        row = self.ledger.complete_outbox(item_id, http_status=204, now=at(hours=1))
+        self.assertFalse(row.get("late_result"))
+        stored = self.ledger.get_outbox(item_id)
+        self.assertEqual(stored["status"], "sent")
+        self.assertEqual(stored["http_status"], 204)
+
     def test_cronexpr_sunday_7_and_step_offset(self):
         from cron_guard.cronexpr import parse_cron
         fields = parse_cron("5/15 * * * 7")

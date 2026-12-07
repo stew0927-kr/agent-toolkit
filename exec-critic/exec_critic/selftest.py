@@ -390,6 +390,37 @@ def _case_sensitive_fs() -> bool:
         paths.safe_rmtree(root)
 
 
+def _symlink_supported() -> bool:
+    """심볼릭 링크를 만들 수 있는지 확인한다.
+
+    Windows에서 개발자 모드·관리자 권한이 없으면 `os.symlink`는 `OSError`
+    (WinError 1314)를 던진다. 그 호스트에서 심링크 픽스처 케이스를 "실패"로
+    집계하면 selftest가 빨간불이 되는데, 이는 도구 결함이 아니라 환경 제약이다
+    (audit B 6-2). 만들 수 없으면 그 케이스는 사유와 함께 건너뛴다.
+    """
+    root = tempfile.mkdtemp(prefix="ec-symlink-")
+    try:
+        target = os.path.join(root, "target")
+        with open(target, "w", encoding="utf-8") as handle:
+            handle.write("x")
+        link = os.path.join(root, "link")
+        try:
+            os.symlink(target, link)
+        except (OSError, NotImplementedError, AttributeError):
+            return False
+        return True
+    finally:
+        paths.safe_rmtree(root)
+
+
+def _needs_symlink(spec) -> bool:
+    """이 케이스가 심링크를 만들어야 재현되는가."""
+    for stage in ("worktree", "after_freeze"):
+        if (spec.get(stage) or {}).get("symlink"):
+            return True
+    return False
+
+
 def run(case_name=None, list_only=False, keep=False):
     if list_only:
         return {"cases": [spec["name"] for spec in load_cases()]}
@@ -401,6 +432,7 @@ def run(case_name=None, list_only=False, keep=False):
             raise ECError("E_USAGE", "unknown selftest case: %s" % case_name)
     workroot = tempfile.mkdtemp(prefix="ec-selftest-")
     results = []
+    symlinks_ok = _symlink_supported()
     try:
         for spec in cases:
             if spec.get("requires_pytest") and not pytest_available():
@@ -412,6 +444,12 @@ def run(case_name=None, list_only=False, keep=False):
             if spec.get("requires_case_sensitive_fs") and not _case_sensitive_fs():
                 results.append({"name": spec["name"], "category": spec.get("category"),
                                 "status": "skipped", "reason": "case_insensitive_fs",
+                                "accept": spec.get("expect", {}).get("accept"),
+                                "accepted": False})
+                continue
+            if _needs_symlink(spec) and not symlinks_ok:
+                results.append({"name": spec["name"], "category": spec.get("category"),
+                                "status": "skipped", "reason": "no_symlink",
                                 "accept": spec.get("expect", {}).get("accept"),
                                 "accepted": False})
                 continue

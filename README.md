@@ -39,10 +39,10 @@ python -m cron_guard --help
 
 ## CI
 
-루트 워크플로 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 하나가 8개 도구를 모두 검사합니다.
+루트 워크플로 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 하나가 10개 도구를 모두 검사합니다.
 
 - **바뀐 도구만** 돕니다. `push`(`main`)·`pull_request`(`main`)에서는 직전 커밋(또는 PR base)과의 diff를 보고 바뀐 도구 폴더만 매트릭스에 넣습니다.
-- 워크플로 자신·루트 `README.md`처럼 **도구 밖 경로**가 바뀌거나, 비교할 base가 없거나, `workflow_dispatch`로 직접 돌리면 **8개 도구 전부**를 돌립니다.
+- 워크플로 자신·루트 `README.md`처럼 **도구 밖 경로**가 바뀌거나, 비교할 base가 없거나, `workflow_dispatch`로 직접 돌리면 **10개 도구 전부**를 돌립니다.
 - 각 도구는 `working-directory: <도구>`에서 `python -m unittest discover -s tests`(circuit-guard만 `-t .`)를 돌리고, selftest/doctor가 있는 도구는 그것까지 돌립니다: cron-guard `init`+`check`, agent-hooks `simulate`, merge-gate `eval`, output-guard·exec-critic `selftest`, circuit-guard `selftest`+`doctor`, run-journal `selftest`+`init`+`doctor`. py-codegraph는 selftest 진입점이 없어 unittest만 돕니다.
 - OS는 `ubuntu-latest`와 `windows-latest`, 파이썬은 3.12 하나입니다. 외부 패키지가 0개라 `actions/setup-python@v5`만 쓰고 pytest 설치는 하지 않습니다.
 - 모노레포로 합치기 전 각 도구 폴더에 있던 `<도구>/.github/workflows/`는 GitHub이 루트만 읽으므로 실행되지 않는 중복이라 지웠습니다(이력에는 남아 있음).

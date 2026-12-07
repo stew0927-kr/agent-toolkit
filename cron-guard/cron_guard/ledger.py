@@ -1181,11 +1181,12 @@ class Ledger:
         def work(conn: sqlite3.Connection) -> int:
             # Compare-and-set on the claimed state: a worker that lost its claim
             # (claim TTL expiry, another worker re-sent) must not overwrite the
-            # newer state with `sent`.
+            # newer state with `sent`. `claimed_at` is the token claim_outbox
+            # writes; a row without it was never handed to a sender.
             return conn.execute(
                 "UPDATE outbox SET status = 'sent', sent_at = ?, http_status = ?, "
                 "last_error = NULL, claimed_at = NULL "
-                "WHERE id = ? AND status = 'sending'",
+                "WHERE id = ? AND status = 'sending' AND claimed_at IS NOT NULL",
                 (stamp, http_status, outbox_id),
             ).rowcount
 

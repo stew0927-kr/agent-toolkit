@@ -287,9 +287,10 @@ def _freshness(con, root: str | None, *, deep: bool, problems: list,
             stale.append("missing:" + relpath)
             continue
         # Content hashing is the default: size+mtime alone misses an edit that
-        # keeps the length and restores the timestamp (audit P-1), and the
-        # scanner has already read and hashed the file. Only files too large to
-        # read fall back to the stat comparison.
+        # keeps the length and restores the timestamp (audit P-1). The scanner
+        # reads and hashes ordinary files, and streams a full digest for files
+        # above ``max_file_bytes``, so the stat comparison is left only for a
+        # file that could not be opened at all (digest empty, warning logged).
         if deep or scanned.sha256:
             changed = scanned.sha256 != row["sha256"]
         else:

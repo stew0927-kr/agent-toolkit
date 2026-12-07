@@ -20,7 +20,7 @@ from circuit_guard.breaker import Breaker
 from circuit_guard.bulkhead import LeaseBulkhead
 from circuit_guard.clock import RealClock, Session
 from circuit_guard.deadline import Deadline
-from circuit_guard.errors import ConfigError, StoreBusy
+from circuit_guard.errors import ConfigError, StoreBusy, StoreError
 from circuit_guard.guard import Guard
 from circuit_guard.http_adapter import http_get
 from circuit_guard.policy import (BreakerPolicy, BulkheadPolicy, GuardConfig, from_dict,
@@ -289,6 +289,49 @@ class ContractRegressionTests(TempDirMixin, unittest.TestCase):
         self.assertEqual(str(result.outcome), "ignored")
         self.assertEqual(guard.store.sample_count("s"), 0)
         guard.close(wait=False)
+
+
+class Cycle2StoreErrorTests(TempDirMixin, unittest.TestCase):
+    """audit G1 — 호출이 끝난 뒤 record가 실패해도 결과를 잃지 않는다."""
+
+    def test_record_store_error_keeps_the_call_result(self) -> None:
+        guard = make_guard(BreakerPolicy(minimum_calls=10))
+        guard.invoke(lambda: 1, name="s")
+
+        def broken(*_args, **_kwargs):
+            raise StoreError("disk image is malformed", sqlite_code="SQLITE_CORRUPT")
+
+        original = guard.breaker.record
+        guard.breaker.record = broken   # type: ignore[assignment]
+        try:
+            result = guard.invoke(lambda: 41, name="s")
+        finally:
+            guard.breaker.record = original   # type: ignore[assignment]
+        self.assertEqual(result.value, 41)
+        self.assertEqual(str(result.outcome), "success")
+        self.assertIn("CG-W018", result.warnings)
+        guard.close(wait=False)
+
+    def test_raw_sqlite_error_is_repackaged_as_store_error(self) -> None:
+        store = SqliteStore(self.db_path("corrupt.db"))
+        try:
+            store.open()
+            with self.assertRaises(StoreError) as context:
+                with store.transaction():
+                    raise sqlite3.DatabaseError("disk image is malformed")
+            self.assertNotIsInstance(context.exception, sqlite3.Error)
+        finally:
+            store.close()
+
+    def test_busy_sqlite_error_is_still_store_busy(self) -> None:
+        store = SqliteStore(self.db_path("busy2.db"))
+        try:
+            store.open()
+            with self.assertRaises(StoreBusy):
+                with store.transaction():
+                    raise sqlite3.OperationalError("database is locked")
+        finally:
+            store.close()
 
 
 if __name__ == "__main__":  # pragma: no cover
