@@ -58,6 +58,7 @@ class UnsafeRootDriveTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertFalse(is_unsafe_root(path))
 
+    @unittest.skipUnless(os.name != "nt", "POSIX-only")
     def test_posix_sensitive_roots_unchanged(self):
         self.assertTrue(is_unsafe_root("/"))
         self.assertEqual([os.sep], _drive_roots())
