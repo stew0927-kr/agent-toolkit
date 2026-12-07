@@ -81,6 +81,16 @@ class StoreBusy(StoreError):
     exit_code = EXIT_UNAVAILABLE
 
 
+class SchemaMismatch(StoreError):
+    default_code = "BC-S503"
+    exit_code = EXIT_UNAVAILABLE
+
+
 class IntegrityError(BudgetError):
     default_code = "BC-S404"
     exit_code = EXIT_INTEGRITY
+
+
+class InternalError(BudgetError):
+    default_code = "BC-X001"
+    exit_code = EXIT_INTERNAL

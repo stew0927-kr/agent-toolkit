@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+import re
 from typing import Any
 
 from .errors import MoneyError, UsageError
@@ -10,6 +11,8 @@ from .errors import MoneyError, UsageError
 NANO_PER_USD = 1_000_000_000
 MAX_USD = Decimal("1000000")
 MAX_AMOUNT_NANO = 1_000_000 * NANO_PER_USD
+# ASCII 10진 표기만 허용: "1_000"·"+1"·"1e3"·유니코드 숫자를 거부한다(A13).
+_USD_RE = re.compile(r"[0-9]+(?:\.[0-9]{1,9})?\Z")
 
 
 def parse_usd(value: Any, *, allow_zero: bool = True) -> int:
@@ -33,6 +36,8 @@ def parse_usd(value: Any, *, allow_zero: bool = True) -> int:
         s = value.strip()
         if not s:
             raise MoneyError("빈 금액 문자열입니다", code="BC-E120")
+        if not _USD_RE.match(s):
+            raise MoneyError(f"금액 표기는 숫자와 소수점(최대 9자리)만 허용됩니다: {value!r}", code="BC-E120")
         try:
             dec = Decimal(s)
         except InvalidOperation as exc:

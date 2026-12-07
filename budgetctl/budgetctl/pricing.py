@@ -19,6 +19,18 @@ DEFAULT_PRICING: dict[str, dict[str, int]] = {
 }
 
 
+def normalize_model(model: Any) -> str:
+    """모델명 앞뒤 공백을 제거하고 빈 이름·비문자열을 거절한다(A4)."""
+    if not isinstance(model, str):
+        raise PricingError(f"모델명은 문자열이어야 합니다: {model!r}", code="BC-E201")
+    name = model.strip()
+    if not name:
+        raise PricingError("모델명이 비어 있습니다", code="BC-E201")
+    if any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in name):
+        raise PricingError(f"모델명에 제어문자를 쓸 수 없습니다: {model!r}", code="BC-E201")
+    return name
+
+
 @dataclass(frozen=True)
 class ModelPrice:
     model: str
@@ -36,8 +48,9 @@ class PricingTable:
         self._prices: dict[str, ModelPrice] = {}
         src = entries if entries is not None else DEFAULT_PRICING
         for name, row in src.items():
-            self._prices[name] = ModelPrice(
-                model=name,
+            key = normalize_model(name)
+            self._prices[key] = ModelPrice(
+                model=key,
                 input_nano_per_1m=int(row["input_nano_per_1m"]),
                 output_nano_per_1m=int(row["output_nano_per_1m"]),
             )
@@ -57,15 +70,23 @@ class PricingTable:
                         if outp is None and "output_usd_per_1m" in row:
                             outp = parse_usd(str(row["output_usd_per_1m"]))
                         if inp is not None and outp is not None:
-                            table._prices[name] = ModelPrice(name, int(inp), int(outp))
+                            table.set_price(name, int(inp), int(outp))
         return table
 
+    def has(self, model: str) -> bool:
+        return normalize_model(model) in self._prices
+
     def get(self, model: str) -> ModelPrice:
-        if model not in self._prices:
-            raise PricingError(f"단가표에 등록되지 않은 모델입니다: {model!r}", code="BC-E201")
-        return self._prices[model]
+        name = normalize_model(model)
+        if name not in self._prices:
+            raise PricingError(f"단가표에 등록되지 않은 모델입니다: {name!r}", code="BC-E201")
+        return self._prices[name]
+
+    def entries(self) -> list[ModelPrice]:
+        return [self._prices[name] for name in sorted(self._prices)]
 
     def set_price(self, model: str, input_nano_per_1m: int, output_nano_per_1m: int) -> None:
         if input_nano_per_1m < 0 or output_nano_per_1m < 0:
             raise PricingError("단가는 0 이상이어야 합니다", code="BC-E202")
-        self._prices[model] = ModelPrice(model, int(input_nano_per_1m), int(output_nano_per_1m))
+        name = normalize_model(model)
+        self._prices[name] = ModelPrice(name, int(input_nano_per_1m), int(output_nano_per_1m))
