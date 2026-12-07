@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import random
 import sys
 import tempfile
@@ -50,6 +51,11 @@ def _close_scenario_guards() -> None:
 #: One scenario may take milliseconds; 60 s means "blocked", not "slow".
 SCENARIO_TIMEOUT_S = 60.0
 
+#: exit code of `selftest` when a scenario blocks (cli.EXIT_SELFTEST).
+STUCK_EXIT_CODE = 8
+
+_WATCHDOG: dict[str, Any] = {}
+
 
 def _progress(text: str) -> None:
     """Diagnostics go to stderr so `--json` stays pure (contract)."""
@@ -60,26 +66,44 @@ def _progress(text: str) -> None:
         pass
 
 
-def _run_scenario(fn: Callable[[], None], scenario_id: str,
-                  timeout: float) -> tuple[bool, str, bool]:
-    """Run one scenario with a deadline. Returns (ok, detail, stuck)."""
-    box: dict[str, Any] = {}
+def _watchdog_begin(label: str, timeout: float | None = None) -> None:
+    """Guard the scenario that is about to run in *this* (main) thread.
 
-    def target() -> None:
+    Scenarios run where the caller runs them, so they cannot change their own
+    behaviour just to satisfy the watchdog. The monitor only reports: when the
+    deadline passes it prints the label and every thread's stack, flushes, and
+    ends the process with the selftest exit code. Before this, a blocked
+    scenario hung the whole CI step for 30 minutes and the buffered output —
+    including which scenario it was — was lost with it.
+    """
+    limit = SCENARIO_TIMEOUT_S if timeout is None else float(timeout)
+    done = threading.Event()
+
+    def monitor() -> None:
+        if done.wait(max(0.001, limit)):
+            return
+        _progress(f"selftest: {label} — {limit:g}초 안에 끝나지 않았습니다(교착·무한 대기 의심)")
+        _progress(_thread_stacks())
         try:
-            fn()
-            box["ok"] = True
-        except BaseException as exc:   # noqa: BLE001 - 실패 사유를 남긴다
-            box["error"] = exc
+            sys.stdout.flush()
+            sys.stderr.flush()
+        finally:
+            os._exit(STUCK_EXIT_CODE)
 
-    thread = threading.Thread(target=target, name=f"cg-selftest-{scenario_id}", daemon=True)
+    thread = threading.Thread(target=monitor, name="cg-selftest-watchdog", daemon=True)
     thread.start()
-    thread.join(max(0.001, float(timeout)))
-    if thread.is_alive():
-        return False, f"시나리오가 {timeout:g}초 안에 끝나지 않았습니다(교착·무한 대기 의심)", True
-    if box.get("ok"):
-        return True, "", False
-    return False, repr(box.get("error")), False
+    _WATCHDOG["done"] = done
+    _WATCHDOG["thread"] = thread
+
+
+def _watchdog_end() -> None:
+    done = _WATCHDOG.pop("done", None)
+    thread = _WATCHDOG.pop("thread", None)
+    if done is not None:
+        done.set()
+    if thread is not None:
+        thread.join(timeout=5.0)
+
 
 
 def _thread_stacks() -> str:
@@ -562,31 +586,25 @@ SCENARIOS: list[tuple[str, str, Callable[[], None]]] = [
 
 def run_selftest(only: str | None = None) -> dict[str, Any]:
     results: list[dict[str, Any]] = []
-    stuck_at: str | None = None
     for scenario_id, name, fn in SCENARIOS:
         if only and only.upper() not in (scenario_id.upper(),):
             continue
         _progress(f"selftest: {scenario_id} {name}")
-        ok, detail, stuck = _run_scenario(fn, scenario_id, SCENARIO_TIMEOUT_S)
-        if stuck:
-            # A deadlock or an unbounded wait would otherwise hang the whole
-            # command until CI cancels the job with no clue which scenario
-            # blocked (only bounded scenarios let the log say it).
-            stuck_at = scenario_id
-            _progress(_thread_stacks())
-            results.append({"id": scenario_id, "name": name, "ok": False, "detail": detail})
+        _watchdog_begin(f"{scenario_id} {name}")
+        try:
+            fn()
+            ok, detail = True, ""
+        except Exception as exc:   # noqa: BLE001 - 실패 사유를 남긴다
+            ok, detail = False, repr(exc)
+        finally:
+            _watchdog_end()
             _close_scenario_guards()
-            break
         results.append({"id": scenario_id, "name": name, "ok": ok, "detail": detail})
-        _close_scenario_guards()
     passed = sum(1 for r in results if r["ok"])
-    report: dict[str, Any] = {
+    return {
         "schema": "circuit-guard.selftest/1",
         "passed": passed,
         "failed": len(results) - passed,
         "total": len(results),
         "scenarios": results,
     }
-    if stuck_at is not None:
-        report["stuck_at"] = stuck_at
-    return report

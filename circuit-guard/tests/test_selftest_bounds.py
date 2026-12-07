@@ -52,16 +52,14 @@ class SelftestBoundsTests(unittest.TestCase):
             # _readerthread에서 UnicodeDecodeError로 끊긴다(그러면 stdout=None).
             encoding="utf-8",
             errors="replace",
-            env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"},
+            env={**os.environ, "PYTHONIOENCODING": "utf-8"},
             timeout=60,
         )
         self.assertEqual(proc.returncode, 8, proc.stderr)
-        stdout = proc.stdout or ""
         stderr = proc.stderr or ""
-        self.assertIn("S99", stdout)
-        self.assertIn("교착", stdout)
-        # 진행 로그는 stderr로 가고, 덤프에 잠든 스레드가 보여야 한다.
+        # 진행 로그는 stderr로 가고, 걸린 시나리오와 잠든 스레드 스택이 보여야 한다.
         self.assertIn("S99", stderr)
+        self.assertIn("끝나지 않았습니다", stderr)
         self.assertIn("남은 스레드 덤프", stderr)
 
     def test_thread_stacks_names_live_threads(self):

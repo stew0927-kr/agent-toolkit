@@ -483,24 +483,14 @@ def _cmd_selftest(args: argparse.Namespace) -> int:
         f"{'PASS' if s['ok'] else 'FAIL'}  {s['id']}  {s['name']}"
         + ("" if s["ok"] else f"  ({s['detail']})") for s in report["scenarios"])
     human += f"\n{report['passed']}/{report['total']} 통과"
-    if report.get("stuck_at"):
-        human += f"\n교착: {report['stuck_at']} — 남은 시나리오는 실행하지 않았습니다"
     _emit(args, report, human)
-    # 출력을 지금 파이프로 내보낸다. 인터프리터 종료 단계에서 무언가 막혀도
-    # (그러면 프로세스가 끝나지 않아 버퍼가 통째로 사라진다) 결과가 로그에 남는다.
+    # 지금 파이프로 내보낸다. 종료 단계에서 무언가 막히면(그러면 프로세스가 끝나지
+    # 않는다) 버퍼가 통째로 사라져 로그에 아무것도 남지 않는다.
     try:
         sys.stdout.flush()
         sys.stderr.flush()
     except Exception:  # noqa: BLE001
         pass
-    if report.get("stuck_at"):
-        # The scenario that blocked left threads behind; returning normally
-        # would hang again in interpreter shutdown waiting for them.
-        try:
-            sys.stdout.flush()
-            sys.stderr.flush()
-        finally:
-            os._exit(EXIT_SELFTEST)
     return EXIT_OK if report["failed"] == 0 else EXIT_SELFTEST
 
 
