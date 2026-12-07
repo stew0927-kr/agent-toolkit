@@ -46,12 +46,22 @@ class CancelToken:
         with self._lock:
             if self._event.is_set():
                 run_now = True
-            else:
+            elif callback not in self._callbacks:
                 self._callbacks.append(callback)
         if run_now:
             try:
                 callback()
             except Exception:
+                pass
+
+    def remove_on_cancel(self, callback: Callable[[], None] | None) -> None:
+        """등록한 취소 콜백을 해제한다(재연결마다 콜백이 누적되지 않도록)."""
+        if callback is None:
+            return
+        with self._lock:
+            try:
+                self._callbacks.remove(callback)
+            except ValueError:
                 pass
 
     def raise_if_cancelled(self) -> None:

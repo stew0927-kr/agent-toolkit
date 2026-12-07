@@ -9,6 +9,7 @@ from .errors import ProtocolError
 from .models import SSEEvent
 
 DEFAULT_MAX_EVENT_BYTES = 2 * 1024 * 1024  # 2 MiB
+_UTF8_BOM = b"\xef\xbb\xbf"
 
 
 def sse_tail_kind(tail: bytes) -> str:
@@ -40,6 +41,9 @@ class SSEParser:
 
         self._buf = bytearray()
         self._first_chunk = True
+        # BOM 판정 전 선두 바이트 보류(청크 경계에서 BOM이 쪼개져도 잃지 않는다, SG-A7)
+        self._bom_pending = b""
+        self._bom_checked = False
         self._utf8 = codecs.getincrementaldecoder("utf-8")(errors="replace")
 
         # 현재 조립 중인 이벤트 필드
@@ -63,6 +67,9 @@ class SSEParser:
         """재연결 시 이전 연결의 미완성 버퍼·조립 중 이벤트를 비운다 (next_index/last_event_id 유지)."""
         self._buf.clear()
         self._first_chunk = True
+        # 재연결 스트림은 BOM으로 다시 시작하지 않는다(선두 바이트 재판정 금지).
+        self._bom_pending = b""
+        self._bom_checked = True
         self._utf8 = codecs.getincrementaldecoder("utf-8")(errors="replace")
         self._reset_event()
 
@@ -144,10 +151,18 @@ class SSEParser:
         if not chunk or self.saw_done:
             return []
         data = chunk
-        if self._first_chunk:
-            self._first_chunk = False
-            if data.startswith(b"\xef\xbb\xbf"):
-                data = data[3:]
+        if not self._bom_checked:
+            buf = self._bom_pending + data
+            if len(buf) < len(_UTF8_BOM) and _UTF8_BOM.startswith(buf):
+                # BOM일 수도 있는 접두만 도착했다 → 다음 청크까지 보류
+                self._bom_pending = buf
+                return []
+            if buf.startswith(_UTF8_BOM):
+                buf = buf[len(_UTF8_BOM):]
+            self._bom_pending = b""
+            self._bom_checked = True
+            data = buf
+        self._first_chunk = False
         self._buf.extend(data)
         events: list[SSEEvent] = []
 

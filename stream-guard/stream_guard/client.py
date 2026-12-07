@@ -1,10 +1,13 @@
-"""http.client 기반 SSE 스트림 클라이언트: 단일 _read_events 루프, 취소 전파, gzip/deflate 폭탄 방어, 재연결."""
+"""http.client 기반 SSE 스트림 클라이언트: 단일 _read_events 루프, 취소 전파, gzip/deflate 폭탄 방어, 재연결.
+
+읽기는 ``HTTPResponse.read1``(도착분 즉시 반환)을 쓴다. ``read(n)``은 n바이트를 채울 때까지
+블로킹하므로 SSE 이벤트(수백 바이트)가 EOF까지 전달되지 않는다(SG-01).
+"""
 
 from __future__ import annotations
 
+import collections
 import http.client
-import json
-import os
 from pathlib import Path
 import ssl
 import time
@@ -23,12 +26,30 @@ from .errors import (
     UsageError,
 )
 from .models import SSEEvent, StreamResult, mask_url
-from .sse import DEFAULT_MAX_EVENT_BYTES, SSEParser, sse_tail_kind
+from .sse import DEFAULT_MAX_EVENT_BYTES, SSEParser
 from .store import PartialStore, request_fingerprint
 
 DEFAULT_MAX_DECODED_BYTES = 128 * 1024 * 1024  # 128 MiB
 _READ_CHUNK_BYTES = 16 * 1024
 _DECOMPRESS_STEP_BYTES = 64 * 1024
+
+# 중복 제거 집합 상한 (장기 스트림 OOM 방지, SG-A6)
+MAX_SEEN_IDS = 10_000
+# 재연결 백오프 (서버 retry: 값이 있으면 그 값을 기준으로 지수 증가, 상한 30초)
+DEFAULT_BACKOFF_SEC = 0.2
+MAX_BACKOFF_SEC = 30.0
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+# 리다이렉트 출처가 바뀌면(스킴·호스트·포트 3-튜플) 제거해야 하는 자격증명 헤더
+_CREDENTIAL_HEADERS = ("authorization", "cookie", "x-api-key", "proxy-authorization")
+
+
+def _make_connection(scheme: str, host: str, port: int, timeout: float) -> http.client.HTTPConnection:
+    """스킴별 커넥션 생성(테스트에서 이 함수만 바꿔 로컬 서버로 우회할 수 있다)."""
+    if scheme == "https":
+        ctx = ssl.create_default_context()
+        return http.client.HTTPSConnection(host, port, timeout=timeout, context=ctx)
+    return http.client.HTTPConnection(host, port, timeout=timeout)
 
 
 class _StreamDecompressor:
@@ -118,6 +139,48 @@ def _cancellable_sleep(seconds: float, token: CancelToken | None, deadline: Dead
         time.sleep(min(step, max(0.0, end - time.monotonic())))
 
 
+def _origin(parts: urllib.parse.SplitResult) -> tuple[str, str, int]:
+    """리다이렉트 자격증명 비교용 정규화 출처: (scheme, host, port or 기본포트)."""
+    scheme = (parts.scheme or "").lower()
+    host = (parts.hostname or "").lower()
+    try:
+        port = parts.port
+    except ValueError as exc:
+        raise UsageError(f"URL 포트가 올바르지 않습니다: {mask_url(parts.geturl())}", code="SG-U001") from exc
+    return scheme, host, port or _DEFAULT_PORTS.get(scheme, 0)
+
+
+def _backoff_delay(attempt: int, retry_ms: int | None) -> float:
+    """재연결 대기: 서버 retry(ms)가 있으면 그 값을 기준으로 2^(n-1) 증가, 상한 30초."""
+    base = (retry_ms / 1000.0) if retry_ms is not None and retry_ms > 0 else DEFAULT_BACKOFF_SEC
+    try:
+        delay = base * (2 ** max(0, attempt - 1))
+    except OverflowError:  # pragma: no cover - 방어적
+        delay = MAX_BACKOFF_SEC
+    return min(delay, MAX_BACKOFF_SEC)
+
+
+class _SeenIds:
+    """중복 제거 집합 — 최근 maxlen개만 유지(bounded)해 장기 스트림 메모리 폭주를 막는다."""
+
+    def __init__(self, maxlen: int = MAX_SEEN_IDS) -> None:
+        self.maxlen = max(1, int(maxlen))
+        self._items: collections.OrderedDict[str, None] = collections.OrderedDict()
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._items
+
+    def add(self, key: str) -> None:
+        if key in self._items:
+            return
+        self._items[key] = None
+        while len(self._items) > self.maxlen:
+            self._items.popitem(last=False)
+
+    def __len__(self) -> int:
+        return len(self._items)
+
+
 def _open_connection(
     url: str,
     *,
@@ -128,7 +191,7 @@ def _open_connection(
     deadline: Deadline,
     token: CancelToken,
     max_redirects: int = 5,
-) -> tuple[http.client.HTTPConnection, http.client.HTTPResponse, str]:
+) -> tuple[http.client.HTTPConnection, http.client.HTTPResponse, str, Callable[[], None] | None]:
     current_url = url
     cur_headers = dict(headers)
     cur_method = method.upper()
@@ -137,30 +200,30 @@ def _open_connection(
     for _ in range(max_redirects + 1):
         token.raise_if_cancelled()
         timeout = deadline.timeout_for(socket_timeout)
-        parsed = urllib.parse.urlsplit(current_url)
+        try:
+            parsed = urllib.parse.urlsplit(current_url)
+        except ValueError as exc:
+            raise UsageError(f"URL을 해석할 수 없습니다: {mask_url(current_url)}", code="SG-U002") from exc
         if parsed.scheme not in ("http", "https") or not parsed.hostname:
             raise UsageError(f"http/https URL이 아닙니다: {mask_url(current_url)}", code="SG-U002")
+        origin = _origin(parsed)
 
-        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        port = parsed.port or _DEFAULT_PORTS[parsed.scheme]
         path = parsed.path or "/"
         if parsed.query:
             path = f"{path}?{parsed.query}"
 
         if parsed.scheme == "https":
-            ctx = ssl.create_default_context()
-            conn: http.client.HTTPConnection = http.client.HTTPSConnection(
-                parsed.hostname, port, timeout=timeout, context=ctx
-            )
+            conn: http.client.HTTPConnection = _make_connection("https", parsed.hostname, port, timeout)
         else:
-            conn = http.client.HTTPConnection(parsed.hostname, port, timeout=timeout)
+            conn = _make_connection("http", parsed.hostname, port, timeout)
 
-        def _abort_conn() -> None:
+        def _abort_conn(conn: http.client.HTTPConnection = conn) -> None:
             try:
                 conn.close()
             except Exception:
                 pass
 
-        token.on_cancel(_abort_conn)
         try:
             req_headers = {"Accept": "text/event-stream", "Accept-Encoding": "gzip, deflate", **cur_headers}
             if cur_body is not None and "Content-Type" not in {k.title(): v for k, v in req_headers.items()}:
@@ -182,10 +245,12 @@ def _open_connection(
             next_url = urllib.parse.urljoin(current_url, location)
             np = urllib.parse.urlsplit(next_url)
             if np.scheme not in ("http", "https"):
-                raise TransportError(f"허용되지 않는 리다이렉트 스킴: {np.scheme}", code="SG-T002")
-            if (np.hostname, np.port) != (parsed.hostname, parsed.port):
+                raise TransportError(f"허용되지 않는 리다이렉트 스킴: {np.scheme}", code="SG-T007")
+            # 자격증명은 (scheme, host, port) 3-튜플이 모두 같을 때만 유지한다.
+            # https→http 다운그레이드는 스킴이 달라지므로 평문 전송되지 않는다(SG-A1, PLAN L-9).
+            if _origin(np) != origin:
                 for h in list(cur_headers):
-                    if h.lower() in ("authorization", "cookie", "x-api-key"):
+                    if h.lower() in _CREDENTIAL_HEADERS:
                         cur_headers.pop(h, None)
             if resp.status == 303:
                 cur_method = "GET"
@@ -193,7 +258,9 @@ def _open_connection(
             current_url = next_url
             continue
 
-        return conn, resp, current_url
+        # 취소 시 열린 소켓을 즉시 닫도록 콜백을 등록한다(읽기 루프가 끝나면 해제).
+        token.on_cancel(_abort_conn)
+        return conn, resp, current_url, _abort_conn
 
     raise TransportError("리다이렉트 횟수 초과", code="SG-T002")
 
@@ -202,13 +269,14 @@ class _StreamState:
     def __init__(self, parser: SSEParser, last_event_id: str | None = None) -> None:
         self.parser = parser
         self.last_event_id = last_event_id
-        self.seen_ids: set[str] = set()
+        self.seen_ids = _SeenIds()
         self.status: int = 0
         self.bytes_wire: int = 0
         self.bytes_decoded: int = 0
         self.events_count: int = 0
         self.skipped_events: int = 0
         self.reconnects: int = 0
+        self.retry_ms: int | None = None
         self.stop_reason: str = "DONE"
         self.complete: bool = False
         self.error: dict[str, Any] | None = None
@@ -231,6 +299,29 @@ def _read_events(
 ) -> Iterator[SSEEvent]:
     """iter_events와 fetch가 공유하는 단일 SSE 읽기/재연결/중복제거 루프."""
     attempt = 0
+
+    def _schedule_retry() -> bool:
+        nonlocal attempt
+        if attempt >= max_reconnects:
+            return False
+        attempt += 1
+        state.reconnects += 1
+        _cancellable_sleep(_backoff_delay(attempt, state.retry_ms), token, deadline)
+        return True
+
+    def _accept(ev: SSEEvent) -> bool:
+        """중복(id 재전송) 이벤트를 걸러낸다. 수락하면 True."""
+        if ev.id is not None:
+            if ev.id in state.seen_ids:
+                state.skipped_events += 1
+                return False
+            state.seen_ids.add(ev.id)
+            state.last_event_id = ev.id
+        if ev.retry is not None:
+            state.retry_ms = ev.retry
+        state.events_count += 1
+        return True
+
     while True:
         token.raise_if_cancelled()
         deadline.raise_if_expired()
@@ -240,51 +331,61 @@ def _read_events(
         if state.last_event_id:
             req_headers["Last-Event-ID"] = state.last_event_id
 
-        conn, resp, _ = _open_connection(
-            url,
-            method=method,
-            headers=req_headers,
-            body=body,
-            socket_timeout=socket_timeout,
-            deadline=deadline,
-            token=token,
-        )
-        state.status = resp.status
+        conn: http.client.HTTPConnection | None = None
+        resp: http.client.HTTPResponse | None = None
+        abort_cb: Callable[[], None] | None = None
         try:
+            conn, resp, _url, abort_cb = _open_connection(
+                url,
+                method=method,
+                headers=req_headers,
+                body=body,
+                socket_timeout=socket_timeout,
+                deadline=deadline,
+                token=token,
+            )
+            state.status = resp.status
             if resp.status == 204:
                 state.stop_reason = "DONE"
                 state.complete = True
                 return
             if resp.status >= 400:
-                raise TransportError(f"HTTP 오류 상태: {resp.status} {resp.reason}", code="SG-T003")
+                err = TransportError(f"HTTP 오류 상태: {resp.status} {resp.reason}", code="SG-T003")
+                # 4xx는 재시도해도 결과가 같다(429 Too Many Requests만 예외).
+                if 400 <= resp.status < 500 and resp.status != 429:
+                    setattr(err, "retriable", False)
+                raise err
 
             enc = resp.getheader("Content-Encoding") or ""
             decomp = _StreamDecompressor(enc, max_decoded_bytes=max_decoded_bytes)
+            # read()는 n바이트를 채울 때까지 블로킹해 이벤트가 EOF까지 흐르지 않는다.
+            # read1()은 "지금 소켓에 도착한 만큼"만 반환한다(SG-01). 3.3+에는 항상 있고,
+            # 없는 구현(테스트 더블 등)에서는 read()로 폴백한다.
+            read_fn = getattr(resp, "read1", None)
+            if not callable(read_fn):
+                read_fn = resp.read
             while True:
                 token.raise_if_cancelled()
                 deadline.raise_if_expired()
                 if conn.sock is not None:
                     conn.sock.settimeout(deadline.timeout_for(socket_timeout))
                 try:
-                    raw = resp.read(_READ_CHUNK_BYTES)
+                    raw = read_fn(_READ_CHUNK_BYTES)
                 except Exception as exc:
                     token.raise_if_cancelled()
                     deadline.raise_if_expired()
                     raise TransportError(f"스트림 읽기 오류: {exc}", code="SG-T004") from exc
                 if not raw:
+                    # 소켓이 닫혀 EOF처럼 보여도 취소/deadline이면 정상 종료가 아니다.
+                    token.raise_if_cancelled()
+                    deadline.raise_if_expired()
                     break
                 state.bytes_wire += len(raw)
                 for decoded in decomp.feed(raw):
                     state.bytes_decoded += len(decoded)
                     for ev in state.parser.feed(decoded):
-                        if ev.id is not None:
-                            if ev.id in state.seen_ids:
-                                state.skipped_events += 1
-                                continue
-                            state.seen_ids.add(ev.id)
-                            state.last_event_id = ev.id
-                        state.events_count += 1
-                        yield ev
+                        if _accept(ev):
+                            yield ev
                     if state.parser.saw_done:
                         state.stop_reason = "DONE"
                         state.complete = True
@@ -292,25 +393,16 @@ def _read_events(
 
             tail_events, tail_kind = state.parser.finish()
             for ev in tail_events:
-                if ev.id is not None:
-                    if ev.id in state.seen_ids:
-                        state.skipped_events += 1
-                        continue
-                    state.seen_ids.add(ev.id)
-                    state.last_event_id = ev.id
-                state.events_count += 1
-                yield ev
+                if _accept(ev):
+                    yield ev
 
             if state.parser.saw_done or (tail_kind == "empty" and not require_done):
                 state.stop_reason = "DONE"
                 state.complete = True
                 return
 
-            # 미완성 꼬리 또는 require_done 미충족 EOF
-            if attempt < max_reconnects and state.last_event_id is not None:
-                attempt += 1
-                state.reconnects += 1
-                _cancellable_sleep(0.2 * attempt, token, deadline)
+            # 미완성 꼬리 또는 require_done 미충족 EOF → last_event_id 유무와 무관하게 재시도(SG-06)
+            if _schedule_retry():
                 continue
             state.stop_reason = "EOF"
             state.complete = False
@@ -318,22 +410,23 @@ def _read_events(
                 f"스트림이 미완성 상태로 종료되었습니다 (tail={tail_kind})",
                 code="SG-T006",
             )
-        except TransportError:
-            if attempt < max_reconnects and state.last_event_id is not None:
-                attempt += 1
-                state.reconnects += 1
-                _cancellable_sleep(0.2 * attempt, token, deadline)
+        except TransportError as exc:
+            if getattr(exc, "retriable", True) and _schedule_retry():
                 continue
             raise
         finally:
             try:
-                resp.close()
+                if resp is not None:
+                    resp.close()
             except Exception:
                 pass
             try:
-                conn.close()
+                if conn is not None:
+                    conn.close()
             except Exception:
                 pass
+            if abort_cb is not None:
+                token.remove_on_cancel(abort_cb)
 
 
 class StreamClient:
@@ -396,9 +489,17 @@ class StreamClient:
         run_id: str | None = None,
         save_partial: bool = True,
         resumed: bool = False,
+        catch_keyboard: bool = False,
         on_event: Callable[[SSEEvent], None] | None = None,
         text_extractor: Callable[[SSEEvent], str | None] | None = None,
     ) -> StreamResult:
+        """SSE를 소비하며 부분 결과를 체크포인트한다.
+
+        어떤 경로로 끝나든(취소·SIGINT·콜백 예외·파이프 절단·오류) ``finally``에서 최종
+        체크포인트를 1회 수행한다(SG-02). ``catch_keyboard=True``면 ``KeyboardInterrupt``를
+        ``stop_reason=CANCELLED``/``SG-C002`` 결과로 접어 반환하고(CLI가 exit 4), 아니면
+        저장 후 그대로 재전파한다.
+        """
         tok = token or CancelToken()
         dl = Deadline(deadline_sec)
         rid = run_id or f"run-{uuid.uuid4().hex[:12]}"
@@ -406,15 +507,14 @@ class StreamClient:
         start_index = 0
         last_id: str | None = None
         prior_text = ""
+        recovered_tail = False
 
         if save_partial:
             meta = self.store.ensure_run(rid, url=url, fingerprint=fp, resumed=resumed)
             if resumed:
                 start_index = int(meta.get("next_index", 0))
                 last_id = meta.get("last_event_id")
-                prior_text, recovered = self.store.resume_text(rid)
-                if recovered:
-                    pass  # 경고는 결과에 추가
+                prior_text, recovered_tail = self.store.resume_text(rid)
 
         parser = SSEParser(
             max_event_bytes=self.max_event_bytes,
@@ -422,6 +522,10 @@ class StreamClient:
             last_event_id=last_id,
         )
         state = _StreamState(parser, last_event_id=last_id)
+        if recovered_tail:
+            state.warnings.append(
+                "SG-W001: 커밋되지 않은 꼬리 텍스트를 복구했습니다(직전 체크포인트 이후 도착분)"
+            )
         collected_texts: list[str] = [prior_text] if prior_text else []
         batch_events: list[SSEEvent] = []
         batch_text: list[str] = []
@@ -445,8 +549,9 @@ class StreamClient:
                 stop_reason=stop_reason,
                 complete=complete,
             )
-            return {}
 
+        pending: BaseException | None = None
+        final_meta: dict[str, Any] = {}
         try:
             for ev in _read_events(
                 url,
@@ -491,15 +596,50 @@ class StreamClient:
             state.stop_reason = "STORE"
             state.complete = False
             state.error = exc.to_dict()
+        except UsageError as exc:
+            # 예: 재시도 중 잘못된 포트를 만난 경우 — 기록만 하고 호출자에게 그대로 올린다.
+            state.stop_reason = "CANCELLED"
+            state.complete = False
+            state.error = exc.to_dict()
+            pending = exc
+        except KeyboardInterrupt as exc:
+            # SIGINT/SIGTERM 핸들러가 던진 인터럽트: 도착분을 저장하고 SG-C002로 접는다.
+            state.stop_reason = "CANCELLED"
+            state.complete = False
+            state.error = CancelError(
+                "키보드 인터럽트로 중단되었습니다", code="SG-C002"
+            ).to_dict()
+            pending = exc
+        except BrokenPipeError as exc:
+            state.stop_reason = "CANCELLED"
+            state.complete = False
+            state.error = CancelError(
+                "출력 파이프가 닫혀 중단되었습니다", code="SG-C002"
+            ).to_dict()
+            pending = exc
+        except Exception as exc:  # on_event 등 사용자 콜백 예외: 저장 후 재전파(M-1)
+            state.stop_reason = "CANCELLED"
+            state.complete = False
+            state.error = {
+                "code": "SG-C003",
+                "message": f"콜백 처리 중 예외가 발생했습니다: {exc}",
+            }
+            pending = exc
+        finally:
+            # 어떤 경로든 최종 체크포인트를 보장한다(SG-02). 저장 실패는 결과에 남긴다.
+            if save_partial:
+                try:
+                    final_meta = _flush_checkpoint(state.complete, state.stop_reason)
+                except StoreError as exc:
+                    state.stop_reason = "STORE"
+                    state.complete = False
+                    state.error = exc.to_dict()
 
-        final_meta: dict[str, Any] = {}
-        if save_partial:
-            try:
-                final_meta = _flush_checkpoint(state.complete, state.stop_reason)
-            except StoreError as exc:
-                state.stop_reason = "STORE"
-                state.complete = False
-                state.error = exc.to_dict()
+        if pending is not None:
+            if isinstance(pending, KeyboardInterrupt) and catch_keyboard:
+                pass  # CLI 경로: 결과(exit 4)로 접는다
+            else:
+                raise pending
 
         return StreamResult(
             run_id=rid if save_partial else None,
