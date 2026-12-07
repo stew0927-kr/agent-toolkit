@@ -105,7 +105,6 @@ def _watchdog_end() -> None:
         thread.join(timeout=5.0)
 
 
-
 def _thread_stacks() -> str:
     """Every live thread's stack, for a hang nobody can reproduce locally."""
     frames = sys._current_frames()
