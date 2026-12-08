@@ -46,6 +46,23 @@ def _sha(path: str) -> str:
         return "MISSING"
 
 
+def _ro_rows(path: str, sql: str) -> list:
+    """읽기 전용 조회 한 번 — 연결을 항상 닫는다(Windows 임시 폴더 삭제 보호)."""
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        return con.execute(sql).fetchall()
+    finally:
+        con.close()
+
+
+def _ro_one(path: str, sql: str) -> tuple:
+    con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+    try:
+        return con.execute(sql).fetchone()
+    finally:
+        con.close()
+
+
 def _run(argv, stdin_text=None):
     out, err = io.StringIO(), io.StringIO()
     old = sys.stdin
@@ -62,7 +79,25 @@ def _run(argv, stdin_text=None):
     return code, out.getvalue(), err.getvalue()
 
 
-def _foreign_wal_db(path: str) -> sqlite3.Connection:
+class _ForeignWalDb:
+    """`-wal` 프레임을 유지하려 두 번째 연결을 붙들어 두는 남의 DB 핸들.
+
+    `close()`가 두 연결을 모두 닫는다 — 하나라도 남으면 Windows에서 임시 폴더
+    삭제가 PermissionError(WinError 32)로 실패한다.
+    """
+
+    def __init__(self, con: sqlite3.Connection, holder: sqlite3.Connection) -> None:
+        self.con = con
+        self._holder = holder
+
+    def close(self) -> None:
+        try:
+            self.con.close()
+        finally:
+            self._holder.close()
+
+
+def _foreign_wal_db(path: str) -> _ForeignWalDb:
     """run-journal과 같은 모양(app_id=0, user_version=1, WAL)의 남의 DB."""
     con = sqlite3.connect(path, isolation_level=None)
     con.execute("PRAGMA journal_mode=WAL")
@@ -74,7 +109,7 @@ def _foreign_wal_db(path: str) -> sqlite3.Connection:
     con.execute("PRAGMA application_id=0")
     holder = sqlite3.connect(path, isolation_level=None)
     holder.execute("SELECT 1").fetchone()
-    return con  # 살아 있는 연결을 남겨 -wal 프레임을 유지한다
+    return _ForeignWalDb(con, holder)  # 살아 있는 연결을 남겨 -wal 프레임을 유지한다
 
 
 class HardeningTest(TempDirTest):
@@ -104,13 +139,10 @@ class HardeningTest(TempDirTest):
         con.execute("PRAGMA application_id=200")
         con.execute("PRAGMA user_version=3")
         con.close()
-        before = sqlite3.connect(f"file:{path}?mode=ro", uri=True).execute(
-            "SELECT type, name FROM sqlite_master ORDER BY name").fetchall()
+        before = _ro_rows(path, "SELECT type, name FROM sqlite_master ORDER BY name")
         code, out, _ = _run(["doctor", "--db", path, "--fix"])
-        after = sqlite3.connect(f"file:{path}?mode=ro", uri=True).execute(
-            "SELECT type, name FROM sqlite_master ORDER BY name").fetchall()
-        journal = sqlite3.connect(f"file:{path}?mode=ro", uri=True).execute(
-            "PRAGMA journal_mode").fetchone()[0]
+        after = _ro_rows(path, "SELECT type, name FROM sqlite_master ORDER BY name")
+        journal = _ro_one(path, "PRAGMA journal_mode")[0]
         self.assertEqual(code, 6)
         self.assertEqual(before, after)
         self.assertNotEqual(journal, "wal")
@@ -132,8 +164,8 @@ class HardeningTest(TempDirTest):
         report = run_doctor(path, fix=True)
         self.assertFalse(report.ok)
         self.assertEqual(report.fixed, 0)
-        names = {row[0] for row in sqlite3.connect(path).execute(
-            "SELECT name FROM sqlite_master WHERE type='index'")}
+        names = {row[0] for row in _ro_rows(
+            path, "SELECT name FROM sqlite_master WHERE type='index'")}
         self.assertEqual(names - {"sqlite_autoindex_notes_1"}, set())
 
     # ------------------------------------------------------------------ C-1/H-1
@@ -318,8 +350,8 @@ class HardeningTest(TempDirTest):
         code, _, err = _run(["add", "--db", self.db_path, "--summary", "blocked"])
         self.assertEqual(code, 6)
         self.assertIn("BM-I601", err)
-        heads = sqlite3.connect(self.db_path).execute(
-            "SELECT COUNT(*) FROM notes WHERE prev_id IS NULL").fetchone()[0]
+        heads = _ro_one(self.db_path,
+                        "SELECT COUNT(*) FROM notes WHERE prev_id IS NULL")[0]
         self.assertEqual(heads, 2)
 
     def test_search_warns_on_multi_head(self):

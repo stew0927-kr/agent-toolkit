@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import os
 import random
@@ -86,3 +87,10 @@ class TempDirTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.tmp = self._tmp.name
         self.db_path = os.path.join(self.tmp, "memory.db")
+
+    def tearDown(self) -> None:
+        # Windows는 아직 열려 있는 SQLite 핸들이 있으면 임시 폴더 삭제를
+        # PermissionError(WinError 32)로 막는다. 테스트는 연결을 직접 닫는
+        # 것이 원칙이지만, 참조 순환에 묶인 연결이 남더라도 정리를 막지 않도록
+        # 정리 전에 GC로 확실히 회수한다.
+        gc.collect()

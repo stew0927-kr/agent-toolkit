@@ -20,7 +20,10 @@ class _BrokenConnection:
 class TestFts(TempDirTest):
     def test_probe_ok(self):
         con = sqlite3.connect(":memory:")
-        probe = ftsmod.probe_fts5(con)
+        try:
+            probe = ftsmod.probe_fts5(con)
+        finally:
+            con.close()
         self.assertTrue(probe.available)
         self.assertIsNone(probe.error)
 

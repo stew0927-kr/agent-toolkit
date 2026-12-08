@@ -70,8 +70,12 @@ class TestDoctor(TempDirTest):
         con.close()
         report = run_doctor(self.db_path, fix=True)
         self.assertEqual(_check(report, "D07").severity, "fixed")
-        trigger = sqlite3.connect(self.db_path).execute(
-            "SELECT name FROM sqlite_master WHERE name='notes_ai'").fetchone()
+        con = sqlite3.connect(self.db_path)
+        try:
+            trigger = con.execute(
+                "SELECT name FROM sqlite_master WHERE name='notes_ai'").fetchone()
+        finally:
+            con.close()
         self.assertIsNotNone(trigger)
 
     def test_d09_missing_index_fix(self):

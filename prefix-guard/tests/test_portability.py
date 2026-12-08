@@ -184,13 +184,20 @@ class TestPortability(unittest.TestCase):
         self.assertEqual(json.loads(out)["input"]["records"], 2)
 
     def test_case_sensitive_fs(self) -> None:
+        # 이 테스트는 대소문자 구분 파일시스템의 전제(다른 파일 → 다른 realpath)를
+        # 확인한다. Windows NTFS·macOS 기본 APFS처럼 대소문자를 구분하지 않는
+        # 파일시스템에서는 전제 자체가 성립하지 않으므로 건너뛴다.
         work = temp_dir()
         upper = os.path.join(work, "SNAP.jsonl")
         lower = os.path.join(work, "snap.jsonl")
         open(upper, "w", encoding="utf-8").close()
-        open(lower, "w", encoding="utf-8").close()
-        if not os.path.exists(upper) or not os.path.exists(lower):
+        try:
+            os.stat(lower)
+        except FileNotFoundError:
+            pass
+        else:
             self.skipTest("대소문자를 구분하지 않는 파일시스템입니다")
+        open(lower, "w", encoding="utf-8").close()
         self.assertNotEqual(os.path.realpath(upper), os.path.realpath(lower))
 
 

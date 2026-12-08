@@ -7,8 +7,9 @@ from datetime import datetime, timedelta, timezone
 
 from bridge_mem.errors import UsageError
 from bridge_mem.models import Warning
-from bridge_mem.timeutil import (ManualClock, SystemClock, format_ts, format_ts_short,
-                                 parse_ts, resolve_clock, zone_for)
+from bridge_mem.timeutil import (ManualClock, SystemClock, default_zone_fallback,
+                                 format_ts, format_ts_short, parse_ts, resolve_clock,
+                                 zone_for)
 
 KST = timezone(timedelta(hours=9))
 MS = 1796443440000          # 2026-12-05T13:04:00+09:00
@@ -63,7 +64,11 @@ class TestTimeutil(unittest.TestCase):
 
     def test_zone_seoul(self):
         zone, message = zone_for("Asia/Seoul")
-        self.assertIsNone(message)
+        # tzdata가 있으면 ZoneInfo가 해석되어 경고가 없다. tzdata가 없는 Windows에서는
+        # 기본 시간대의 고정 오프셋 폴백이 의도된 정상 동작이고(M-7), 그 경우에만
+        # 폴백 문구가 온다 — 호출자(memory.open)는 이때 BM-W117을 남기지 않는다.
+        if message is not None:
+            self.assertTrue(default_zone_fallback("Asia/Seoul", message), message)
         self.assertEqual(datetime(2026, 1, 1, tzinfo=zone).utcoffset(),
                          timedelta(hours=9))
 
