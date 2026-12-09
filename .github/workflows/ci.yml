@@ -2,7 +2,7 @@ name: ci
 
 # 모노레포 루트 CI.
 # - 바뀐 도구만 골라 테스트하고, 워크플로 자체·루트 파일·README 등 도구 밖 경로가 바뀌거나
-#   workflow_dispatch 이면 10개 도구를 전부 돌린다.
+#   workflow_dispatch 이면 13개 도구를 전부 돌린다.
 # - 각 도구는 폴더 = 프로그램이라 `working-directory: <도구>`에서 표준 unittest를 돌린다.
 #   (외부 패키지 0개 → actions/setup-python@v5 만 쓴다. pytest 설치는 하지 않는다.)
 
@@ -66,6 +66,7 @@ jobs:
               "budgetctl",
               "prefix-guard",
               "bridge-mem",
+              "hobble-audit",
           ]
           out_path = os.environ["GITHUB_OUTPUT"]
           event = os.environ.get("EVENT_NAME", "")
@@ -92,7 +93,7 @@ jobs:
 
 
           if event == "workflow_dispatch":
-              emit(TOOLS, "workflow_dispatch → 전체 12개 도구")
+              emit(TOOLS, "workflow_dispatch → 전체 13개 도구")
 
           if event == "pull_request":
               if not base or not head:
@@ -235,6 +236,11 @@ jobs:
               python -m bridge_mem selftest
               python -m bridge_mem --db "$db" init
               python -m bridge_mem --db "$db" doctor
+              ;;
+            hobble-audit)
+              python -m hobble_audit selftest
+              python -m hobble_audit --db "$db" init --root .
+              python -m hobble_audit --db "$db" doctor --root .
               ;;
             *)
               echo "unknown tool: ${{ matrix.tool }}" >&2
