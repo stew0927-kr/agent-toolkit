@@ -277,10 +277,13 @@ def _policy_from_args(args: argparse.Namespace) -> Policy:
 def _check_root_match(con: sqlite3.Connection, policy: Policy,
                       *, allow: bool = False) -> None:
     stored = ledger.read_meta(con, "root")
-    if stored and stored != str(policy.root) and not allow:
-        raise ValidationError(
-            f"원장 루트가 다릅니다: 원장={stored} / --root={policy.root}",
-            code="HA-V004", hint="새 루트에는 새 --db를 지정하세요")
+    if stored and not allow:
+        stored_norm = os.path.normcase(os.path.realpath(stored))
+        root_norm = os.path.normcase(os.path.realpath(str(policy.root)))
+        if stored_norm != root_norm:
+            raise ValidationError(
+                f"원장 루트가 다릅니다: 원장={stored} / --root={policy.root}",
+                code="HA-V004", hint="새 루트에는 새 --db를 지정하세요")
 
 
 def _pack_for(args: argparse.Namespace, policy: Policy):

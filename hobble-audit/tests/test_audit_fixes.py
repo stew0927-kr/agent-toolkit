@@ -439,6 +439,7 @@ class LedgerIntegrityTest(support.TempCase):
             support.complete_scan_run(con, run_id="r1", root=root, now=NOW)
             con.execute("DROP TRIGGER audit_events_no_delete")
             con.execute("DELETE FROM audit_events")
+            con.commit()
             self.assertIsNone(ledger.verify_chain(con).head)
         finally:
             con.close()

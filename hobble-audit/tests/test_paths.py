@@ -63,8 +63,11 @@ class RelPathTest(support.TempCase):
         self.assertIn("\\", str(PureWindowsPath("a", "b.md")))
         with mock.patch.object(paths.os.path, "relpath",
                                return_value="a\\b.md"):
-            with self.assertRaises(ValueError):
-                paths.rel_posix(root / "b.md", root)
+            if os.sep == "\\":
+                self.assertEqual(paths.rel_posix(root / "b.md", root), "a/b.md")
+            else:
+                with self.assertRaises(ValueError):
+                    paths.rel_posix(root / "b.md", root)
 
     def test_p05_drive_letter_rejected(self):
         root = self.tmp / "repo"
