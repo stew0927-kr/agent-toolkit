@@ -1,0 +1,17 @@
+{
+  "schema": "hobble-eval/1",
+  "suite": "support-desk-44",
+  "cases": 44,
+  "metrics": {
+    "accuracy": {
+      "value": 0.8,
+      "direction": "higher",
+      "unit": "ratio"
+    },
+    "cost_usd": {
+      "value": 1.2,
+      "direction": "lower",
+      "unit": "usd"
+    }
+  }
+}

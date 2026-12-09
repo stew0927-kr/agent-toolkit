@@ -21,6 +21,7 @@
 | [`budgetctl/`](budgetctl/README.md) | SQLite WAL + 정수 나노달러(`BEGIN IMMEDIATE`) 기반 AI 호출 예산 원장·게이트·쿨다운·킬 스위치 | `python -m unittest discover -s tests` (8) |
 | [`prefix-guard/`](prefix-guard/README.md) | 프롬프트 캐시 접두사 계약 린터·재처리 손실 계측기 — 정규 렌더·지문 8종·원인 사다리·audit JSONL | `python -m unittest discover -s tests` (279) |
 | [`bridge-mem/`](bridge-mem/README.md) | Bridge 최소 메모리 RAG — `prev_id` 노트 체인·SQLite FTS5 BM25·코사인·RRF·연대순 2단 렌더·규칙 고정 블록 | `python -m unittest discover -s tests` (447) |
+| [`hobble-audit/`](hobble-audit/README.md) | 하네스 안티패턴(부스터·검증 리추얼·고정 절차·강제 위임 등) 정밀 추출·트레이스 실측·SQLite WAL 결정 원장·CI 게이트 | `python -m unittest discover -s tests` (380) |
 
 각 폴더에는 `README.md`(사용법), `docs/ARCHITECTURE.md`·`docs/PLAN.md`(설계), `bin/`(POSIX·Windows 실행 래퍼), `tests/`(표준 unittest), 필요하면 `evals/`·`reports/`(실측 산출물)가 그대로 들어 있습니다.
 
@@ -41,11 +42,11 @@ python -m cron_guard --help
 
 ## CI
 
-루트 워크플로 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 하나가 12개 도구를 모두 검사합니다.
+루트 워크플로 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 하나가 13개 도구를 모두 검사합니다.
 
 - **바뀐 도구만** 돕니다. `push`(`main`)·`pull_request`(`main`)에서는 직전 커밋(또는 PR base)과의 diff를 보고 바뀐 도구 폴더만 매트릭스에 넣습니다.
-- 워크플로 자신·루트 `README.md`처럼 **도구 밖 경로**가 바뀌거나, 비교할 base가 없거나, `workflow_dispatch`로 직접 돌리면 **12개 도구 전부**를 돌립니다.
-- 각 도구는 `working-directory: <도구>`에서 `python -m unittest discover -s tests`(circuit-guard만 `-t .`)를 돌리고, selftest/doctor가 있는 도구는 그것까지 돌립니다: cron-guard `init`+`check`, agent-hooks `simulate`, merge-gate `eval`, output-guard·exec-critic·prefix-guard(doctor 포함) `selftest`, circuit-guard `selftest`+`doctor`, run-journal·bridge-mem `selftest`+`init`+`doctor`, stream-guard `selftest`+`doctor`, budgetctl `init`+`doctor`+`selftest`. py-codegraph는 selftest 진입점이 없어 unittest만 돕니다.
+- 워크플로 자신·루트 `README.md`처럼 **도구 밖 경로**가 바뀌거나, 비교할 base가 없거나, `workflow_dispatch`로 직접 돌리면 **13개 도구 전부**를 돌립니다.
+- 각 도구는 `working-directory: <도구>`에서 `python -m unittest discover -s tests`(circuit-guard만 `-t .`)를 돌리고, selftest/doctor가 있는 도구는 그것까지 돌립니다: cron-guard `init`+`check`, agent-hooks `simulate`, merge-gate `eval`, output-guard·exec-critic·prefix-guard(doctor 포함) `selftest`, circuit-guard `selftest`+`doctor`, run-journal·bridge-mem·hobble-audit `selftest`+`init`+`doctor`, stream-guard `selftest`+`doctor`, budgetctl `init`+`doctor`+`selftest`. py-codegraph는 selftest 진입점이 없어 unittest만 돕니다.
 - OS는 `ubuntu-latest`와 `windows-latest`, 파이썬은 3.12 하나입니다. 외부 패키지가 0개라 `actions/setup-python@v5`만 쓰고 pytest 설치는 하지 않습니다.
 - 모노레포로 합치기 전 각 도구 폴더에 있던 `<도구>/.github/workflows/`는 GitHub이 루트만 읽으므로 실행되지 않는 중복이라 지웠습니다(이력에는 남아 있음).
 

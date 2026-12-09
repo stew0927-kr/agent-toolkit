@@ -1,0 +1,836 @@
+{
+  "schema": "hobble-rules/1",
+  "version": "2026-12-10.2",
+  "updated_at": "2026-12-10",
+  "rules": [
+    {
+      "rule_id": "verify-ritual",
+      "title_ko": "검증 리추얼",
+      "anti_pattern_en": "Verification rituals",
+      "detector": "line_regex",
+      "unit": "line",
+      "confidence_ceiling": "high",
+      "recommendation": "rewrite",
+      "min_signals": 1,
+      "advice": "완료 기준(테스트·린트·인수 조건)으로 끝난 작업을 검사하고, 중간 재확인 지시는 지우세요. 실패는 구체적 실패 메시지로 되돌리고 재시도를 제한하세요.",
+      "prior": {
+        "label": "illustrative prior — 자체 eval 필요",
+        "cost_delta_pct": 23.0,
+        "quality": null,
+        "source": "claude.dev 2026-12-08 §Verification rituals"
+      },
+      "patterns": [
+        {
+          "id": "vr-ko-again",
+          "regex": "\\b(다시|재|한\\s*번\\s*더|두\\s*번)\\s*(확인|검증|조회|읽|체크)",
+          "flags": [
+            "i"
+          ],
+          "note": "완료 후 재확인"
+        },
+        {
+          "id": "vr-ko-after",
+          "regex": "(확인|검증)\\s*(후|하고|한\\s*뒤)\\s*(다시|재)",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "vr-ko-twice",
+          "regex": "(확인|검증)을?\\s*(두|세)\\s*번",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "vr-en-recheck",
+          "regex": "\\b(re-?check|re-?verify|re-?read)\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "vr-en-double",
+          "regex": "\\b(double[- ]?check|triple[- ]?check)\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "vr-en-again",
+          "regex": "\\b(verify|check)\\s+(it\\s+)?(again|once\\s+more)\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "vr-en-lookup",
+          "regex": "\\blook\\s+(it\\s+)?up\\s+again\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "vr-cross",
+          "regex": "\\b(cross[- ]?check|second\\s+opinion)\\b",
+          "flags": [
+            "i"
+          ]
+        }
+      ],
+      "guards": [
+        {
+          "id": "vr-guard-completion",
+          "scope": "paragraph",
+          "regex": "(acceptance\\s+criteria|완료\\s*기준|done\\s+criteria|definition\\s+of\\s+done)",
+          "why": "끝난 작업을 완료 기준으로 검사하는 것은 권장된다"
+        },
+        {
+          "id": "vr-guard-testrun",
+          "scope": "line",
+          "regex": "(run|execute|실행)\\s*(the\\s+)?(tests?|lint|typecheck|build|테스트|린트|빌드)",
+          "why": "테스트·린트 실행은 리추얼이 아니라 검사"
+        },
+        {
+          "id": "vr-guard-prefly",
+          "scope": "sentence",
+          "regex": "(before\\s+(you\\s+)?(start|run|edit)|시작\\s*전|실행\\s*전|작업\\s*전)",
+          "why": "사전 확인은 다른 행동"
+        },
+        {
+          "id": "vr-guard-failure",
+          "scope": "paragraph",
+          "regex": "(실패|failure|error|오류)\\s*.{0,20}(다시|재|retry)",
+          "why": "구체적 실패 후 재시도는 권장"
+        },
+        {
+          "id": "vr-guard-verifycmd",
+          "scope": "frontmatter",
+          "regex": "verify_command",
+          "why": "측정 가능한 검증 명령은 유지"
+        }
+      ]
+    },
+    {
+      "rule_id": "per-call-reviewer",
+      "title_ko": "중복 리뷰 단계",
+      "anti_pattern_en": "Redundant review steps",
+      "detector": "line_regex+json_hooks",
+      "unit": "line",
+      "confidence_ceiling": "high",
+      "recommendation": "rewrite",
+      "min_signals": 1,
+      "advice": "리뷰를 완료 시점 1회로 옮기고, 호출마다 붙는 중간 리뷰는 지우세요. 쓰기·삭제·권한을 막는 경계 훅은 그대로 두세요.",
+      "prior": {
+        "label": "illustrative prior — 자체 eval 필요",
+        "cost_delta_pct": 89.0,
+        "quality": null,
+        "source": "claude.dev 2026-12-08 §Redundant review steps"
+      },
+      "params": {
+        "wildcard_matchers": [
+          "*",
+          "",
+          ".*"
+        ],
+        "reviewer_regex": "(review|critic|judge|audit|검토|리뷰)",
+        "requires": [
+          "(리뷰|검토|평가|심사|critic|review|judge|evaluat)"
+        ]
+      },
+      "patterns": [
+        {
+          "id": "pcr-ko-every",
+          "regex": "(모든|매|각)\\s*(도구\\s*)?(호출|단계|스텝)\\s*(마다|시|후)",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "pcr-ko-stage",
+          "regex": "(각|매)\\s*(단계|스텝)\\s*(마다|후)\\s*(리뷰|검토)",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "pcr-ko-reviewer",
+          "regex": "(리뷰어|검토자|평가자|critic)\\s*(를|가)?\\s*(항상|매번|모든)",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "pcr-en-every",
+          "regex": "\\b(every|each)\\s+(tool\\s+call|tool\\s+use|action|step)\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "pcr-en-inter",
+          "regex": "\\b(intermediate|mid-?run|stage)\\s+(review|evaluat\\w*|critic)\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "pcr-en-reviewer",
+          "regex": "\\b(reviewer|critic|evaluator)\\s+(on|after|for)\\s+(every|each)\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "pcr-hook-wild",
+          "regex": "$^",
+          "flags": [],
+          "note": "JSON 훅 탐지기가 matcher를 직접 본다(자리표시자)"
+        },
+        {
+          "id": "pcr-hook-reviewer",
+          "regex": "$^",
+          "flags": [],
+          "note": "구조 자리표시자 — JSON command 검사는 params.reviewer_regex가 한다(v1.1: v1.0은 이 정규식을 line_regex가 모든 줄에 적용해 ‘review’가 들어간 아무 줄이나 후보가 됐다)"
+        }
+      ],
+      "guards": [
+        {
+          "id": "pcr-guard-boundary",
+          "scope": "json",
+          "json_path": "matcher",
+          "value_regex": "(Write|Edit|MultiEdit|NotebookEdit|Bash\\(rm|Delete|Move)",
+          "why": "쓰기·삭제 경계 훅은 유지"
+        },
+        {
+          "id": "pcr-guard-deny",
+          "scope": "json",
+          "json_path": "command",
+          "value_regex": "(deny|block|permission|guard|forbid)",
+          "why": "권한 차단은 리뷰가 아니다"
+        },
+        {
+          "id": "pcr-guard-completion",
+          "scope": "paragraph",
+          "regex": "(final|완료|done|/goal|completion)\\s*(check|검사|리뷰)",
+          "why": "완료 검사 1회는 권장"
+        },
+        {
+          "id": "pcr-guard-once",
+          "scope": "sentence",
+          "regex": "(한\\s*번|1회|once)\\s*(만)?\\s*(리뷰|검토|review)",
+          "why": "1회 리뷰"
+        },
+        {
+          "id": "pcr-guard-test",
+          "scope": "line",
+          "regex": "(tests?|lint|typecheck)\\s*(run|실행)",
+          "why": "자동 검사는 리뷰어가 아니다"
+        }
+      ]
+    },
+    {
+      "rule_id": "fixed-process",
+      "title_ko": "고정 절차 지시",
+      "anti_pattern_en": "Fixed process guidance",
+      "detector": "numbered_steps+para_regex",
+      "unit": "block",
+      "confidence_ceiling": "high",
+      "recommendation": "rewrite",
+      "min_signals": 2,
+      "advice": "목표·이유·완료 기준을 주고, 순서가 본질인 곳(배포·마이그레이션·복구)만 순서를 남기세요. 나머지는 완료 기준으로 바꾸세요.",
+      "prior": {
+        "label": "no numeric prior — 정성 지침만, 자체 eval 필요",
+        "cost_delta_pct": null,
+        "quality": null,
+        "source": "claude.dev 2026-12-08 §Fixed process guidance"
+      },
+      "params": {
+        "min_steps": 3,
+        "high_steps": 5,
+        "step_regex": "^\\s*(\\d+[.)]|[①-⑳]|Step\\s*\\d+)",
+        "process_verb_regex": "(생성|작성|실행|확인|커밋|푸시|테스트|만들|추가|수정|열|닫|보고|정리|작성하|create|write|run|check|commit|push|test|make|add|edit|open|report)",
+        "checklist_max": 4
+      },
+      "patterns": [
+        {
+          "id": "fp-steps",
+          "regex": "$^",
+          "flags": [],
+          "note": "구조 신호 자리표시자 — 실제 판별은 params.step_regex(min_occurrences 미적용)"
+        },
+        {
+          "id": "fp-ordered-ko",
+          "regex": "(먼저|그다음|그\\s*후|마지막으로)",
+          "flags": [],
+          "min_occurrences": 2,
+          "note": "순서어 2개 이상(같은 블록)"
+        },
+        {
+          "id": "fp-ordered-en",
+          "regex": "\\b(first|then|next|finally)\\b",
+          "flags": [
+            "i"
+          ],
+          "min_occurrences": 2
+        },
+        {
+          "id": "fp-always-ko",
+          "regex": "(항상|언제나|매번)\\s*(이\\s*순서|이렇게|다음\\s*단계)",
+          "flags": []
+        },
+        {
+          "id": "fp-always-en",
+          "regex": "\\balways\\s+(follow|use)\\s+(this|the)\\s+(order|sequence|steps)\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "fp-must-order",
+          "regex": "(순서|order)\\s*(를|을)?\\s*(반드시|지켜|따라)",
+          "flags": [
+            "i"
+          ]
+        }
+      ],
+      "guards": [
+        {
+          "id": "fp-guard-irreversible",
+          "scope": "block",
+          "regex": "(deploy|배포|migrat|마이그레이션|rollback|롤백|release|릴리스|backup|백업|restore|복구|schema|스키마)",
+          "why": "되돌리기 어려운 순서는 지켜야 한다"
+        },
+        {
+          "id": "fp-guard-safety-order",
+          "scope": "block",
+          "regex": "(test|테스트)\\s*.{0,20}(before|먼저|후)|(backup|백업)\\s*.{0,20}(before|먼저)",
+          "why": "안전 순서"
+        },
+        {
+          "id": "fp-guard-checklist",
+          "scope": "block",
+          "structural": true,
+          "regex": "(\\[\\s\\]|체크리스트|checklist)",
+          "why": "체크리스트 항목은 순서가 자유로운 할 일 목록이다(항목 수와 무관하게 항상 억제). v1.0의 ‘4개 미만’ 조건은 정규식으로 표현할 수 없었고, 5개 이상을 후보로 만드는 규칙은 체크리스트를 절차 강제로 오판했다"
+        },
+        {
+          "id": "fp-guard-flexible",
+          "scope": "block",
+          "regex": "(순서는|order\\s+is)\\s*(상관|무관|flexible)",
+          "why": "순서가 자유롭다고 명시"
+        }
+      ]
+    },
+    {
+      "rule_id": "forced-delegation",
+      "title_ko": "강제 위임",
+      "anti_pattern_en": "Mis-calibrated sub-agents",
+      "detector": "line_regex",
+      "unit": "line",
+      "confidence_ceiling": "high",
+      "recommendation": "rewrite",
+      "min_signals": 1,
+      "advice": "위임을 강제하지 말고, 언제 위임이 이득인지 알려 주세요. 전문 에이전트는 제공하되 의무로 만들지 마세요.",
+      "prior": {
+        "label": "illustrative prior — 자체 eval 필요",
+        "cost_delta_pct": 55.0,
+        "quality": null,
+        "source": "claude.dev 2026-12-08 §Mis-calibrated sub-agents"
+      },
+      "patterns": [
+        {
+          "id": "fd-ko-must",
+          "regex": "(반드시|항상|무조건|꼭)\\s*.{0,20}(서브\\s*에이전트|subagent|sub-agent|전문\\s*에이전트|specialist)",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "fd-ko-verb",
+          "regex": "(서브\\s*에이전트|subagent|전문\\s*에이전트)\\s*.{0,20}(에게|로)\\s*(위임|맡겨|넘겨)",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "fd-ko-noself",
+          "regex": "(직접\\s*하지\\s*말고|혼자\\s*하지\\s*말고|네가\\s*하지\\s*말고)",
+          "flags": []
+        },
+        {
+          "id": "fd-en-must",
+          "regex": "\\b(must|always|required\\s+to)\\s+(use|delegate|hand\\s+off|route)\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "fd-en-role",
+          "regex": "\\b(use|invoke)\\s+the\\s+[\\w-]+\\s+(subagent|specialist|agent)\\s+for\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "fd-en-handoff",
+          "regex": "\\bhand\\s+(it\\s+)?off\\s+to\\s+(the\\s+)?[\\w-]+\\s+(agent|specialist)\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "fd-en-spawn",
+          "regex": "\\balways\\s+(spawn|use|invoke)\\s+(a\\s+)?(subagent|specialist)\\b",
+          "flags": [
+            "i"
+          ]
+        }
+      ],
+      "guards": [
+        {
+          "id": "fd-guard-optional",
+          "scope": "sentence",
+          "regex": "(가능|권장|고려|필요하면|선택|may|can|consider|if\\s+needed|optional)",
+          "why": "강제가 아니다",
+          "downgrade_to": "low"
+        },
+        {
+          "id": "fd-guard-negative",
+          "scope": "line",
+          "regex": "(위임|delegat).{0,20}(하지\\s*않|금지|피하|avoid)",
+          "why": "금지 문장"
+        },
+        {
+          "id": "fd-guard-definition",
+          "scope": "file",
+          "all_of": [
+            "(?m)^name\\s*:",
+            "(?m)^description\\s*:",
+            "(?m)^tools\\s*:"
+          ],
+          "why": "에이전트 정의 문서(name+description+tools)는 역할 설명이다. v1.0은 정규식이 ^---$(프런트매터 구분자)라 프런트매터가 있는 모든 문서를 통째로 억제했다"
+        },
+        {
+          "id": "fd-guard-approval",
+          "scope": "paragraph",
+          "regex": "(승인|approval|permission)\\s*.{0,30}(필요|required)",
+          "why": "승인 경계는 유지"
+        },
+        {
+          "id": "fd-guard-roster",
+          "scope": "sentence",
+          "regex": "(available|사용\\s*가능한)\\s*(agents?|전문가|specialists?)",
+          "why": "제공은 강제가 아니다"
+        }
+      ]
+    },
+    {
+      "rule_id": "budget-signal",
+      "title_ko": "작은 예산 / 시계 없음",
+      "anti_pattern_en": "Undersized token budgets + No sense of time",
+      "detector": "json_budget+line_regex",
+      "unit": "json",
+      "confidence_ceiling": "high",
+      "recommendation": "rewrite",
+      "min_signals": 1,
+      "kinds": [
+        "undersized",
+        "no-clock"
+      ],
+      "advice": "실제 시간·토큰 한도를 모델에게 보여 주고, 너무 작은 예산은 키우세요. 강제 정지가 필요하면 하드 백스톱으로만 남기세요.",
+      "prior": {
+        "label": "illustrative prior — 자체 eval 필요",
+        "cost_delta_pct": null,
+        "quality": "6,000토큰에서 마지막 5티켓 41%(37/90) vs 40,000토큰 100%(90/90)",
+        "source": "claude.dev 2026-12-08 §Undersized token budgets"
+      },
+      "params": {
+        "key_regex": "(max_tokens|token_budget|budget_tokens|max_output_tokens|token_limit|budget)",
+        "context_regex": "(agent|run|task|loop|shift|ticket|session|세션|작업|루프)",
+        "small_max": 8000,
+        "hard_floor": 32000,
+        "clock_keys": [
+          "elapsed",
+          "remaining",
+          "deadline",
+          "clock",
+          "경과",
+          "남은"
+        ]
+      },
+      "patterns": [
+        {
+          "id": "bs-json-token",
+          "regex": "^\\s*[\"]?(max_tokens|token_budget|budget_tokens|max_output_tokens|token_limit)[\"]?\\s*[:=]\\s*[0-9]{1,7}",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "bs-json-budget",
+          "regex": "^\\s*[\"]?budget[\"]?\\s*[:=]\\s*[0-9]{1,7}",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "bs-ko-budget",
+          "regex": "([0-9][0-9,\\.]{2,})\\s*(토큰|tokens?)\\s*(예산|한도|제한)",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "bs-en-budget",
+          "regex": "([0-9][0-9,]{2,})\\s*(token|tokens)\\s*(budget|limit|cap)",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "bs-en-budget2",
+          "regex": "\\b(token|tokens)\\s+(budget|cap|limit)\\s*(of|:)?\\s*[0-9]{3,6}\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "bs-ko-countdown",
+          "regex": "(카운트다운|남은\\s*토큰|잔여\\s*토큰)",
+          "flags": []
+        },
+        {
+          "id": "bs-en-countdown",
+          "regex": "\\bcountdown\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "bs-json-timeout",
+          "regex": "^\\s*[\"]?(timeout|timeout_ms|timeout_sec)[\"]?\\s*[:=]\\s*[0-9]+",
+          "flags": [
+            "i"
+          ],
+          "note": "no-clock 판정의 입력"
+        },
+        {
+          "id": "bs-ko-timeout",
+          "regex": "(타임아웃|시간\\s*제한)\\s*[:=]?\\s*[0-9]",
+          "flags": []
+        }
+      ],
+      "guards": [
+        {
+          "id": "bs-guard-backstop",
+          "scope": "block",
+          "regex": "(hard\\s*limit|hard\\s*backstop|safety|kill\\s*switch|rate\\s*limit|비용\\s*상한|API\\s*제한|max_retries)",
+          "why": "하드 리밋은 유지"
+        },
+        {
+          "id": "bs-guard-billing",
+          "scope": "paragraph",
+          "regex": "(billing|quota|요금|쿼터|credit|크레딧)",
+          "why": "지출 상한은 다르다"
+        },
+        {
+          "id": "bs-guard-request",
+          "scope": "file",
+          "regex": "(requests\\.post|client\\.messages\\.create|openai\\.|completion\\()",
+          "why": "API 요청 파라미터는 하네스 예산이 아니다"
+        },
+        {
+          "id": "bs-guard-clock",
+          "scope": "file",
+          "regex": "(elapsed|remaining|deadline|clock|경과|남은)",
+          "why": "시계가 있으면 no-clock 후보가 아니다"
+        },
+        {
+          "id": "bs-guard-large",
+          "scope": "json",
+          "json_path": "value",
+          "value_regex": "^(3[2-9][0-9]{3}|[4-9][0-9]{4}|[1-9][0-9]{5,})$",
+          "why": "32,000 이상은 작지 않다"
+        }
+      ]
+    },
+    {
+      "rule_id": "reasoning-scaffold",
+      "title_ko": "추론 스캐폴드",
+      "anti_pattern_en": "Reasoning scaffolds",
+      "detector": "line_regex",
+      "unit": "line",
+      "confidence_ceiling": "high",
+      "recommendation": "rewrite",
+      "min_signals": 1,
+      "advice": "사고 과정 서술 요구를 지우고, 필요하면 모델의 네이티브 사고/effort를 쓰세요.",
+      "prior": {
+        "label": "no numeric prior — 정성 지침만, 자체 eval 필요",
+        "cost_delta_pct": null,
+        "quality": null,
+        "source": "claude.dev 2026-12-08 §Reasoning scaffolds"
+      },
+      "patterns": [
+        {
+          "id": "rs-tag",
+          "regex": "</?(scratchpad|thinking|thought|reasoning)\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "rs-step-en",
+          "regex": "\\bthink\\s+step[- ]by[- ]step\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "rs-step-ko",
+          "regex": "(단계별로|차근차근|한\\s*단계씩)\\s*(생각|추론|풀어)",
+          "flags": []
+        },
+        {
+          "id": "rs-first-ko",
+          "regex": "(추론|사고|생각)\\s*(과정|내용)을?\\s*(먼저|우선)\\s*(작성|써|정리)",
+          "flags": []
+        },
+        {
+          "id": "rs-first-en",
+          "regex": "\\b(reason|think)\\s+(first|before\\s+answering)\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "rs-cot",
+          "regex": "\\bchain[- ]of[- ]thought\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "rs-show-work",
+          "regex": "\\bshow\\s+your\\s+(work|reasoning)\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "rs-brainstorm",
+          "regex": "(브레인스토밍|brainstorm)\\s*(을|를)?\\s*(먼저|태그|안에서)",
+          "flags": [
+            "i"
+          ]
+        }
+      ],
+      "guards": [
+        {
+          "id": "rs-guard-output",
+          "scope": "paragraph",
+          "regex": "(사용자에게|output|출력|보여|report|설명|교육|teaching)",
+          "why": "산출물이 목적이면 스캐폴드가 아니다"
+        },
+        {
+          "id": "rs-guard-audit",
+          "scope": "paragraph",
+          "regex": "(로그|audit|감사|디버깅|debug|trace)",
+          "why": "감사 추적은 유지"
+        },
+        {
+          "id": "rs-guard-negation",
+          "scope": "line",
+          "regex": "(하지\\s*마|금지|no\\s+need|필요\\s*없)",
+          "why": "금지 문장"
+        },
+        {
+          "id": "rs-guard-native",
+          "scope": "file",
+          "regex": "(extended_thinking|thinking\\s*[:=]\\s*[\\{\"])",
+          "why": "네이티브 사고 설정은 스캐폴드가 아니다"
+        },
+        {
+          "id": "rs-guard-format",
+          "scope": "paragraph",
+          "regex": "(예시|example)\\s*(형식|format)",
+          "why": "형식 예시는 스캐폴드가 아니다"
+        }
+      ]
+    },
+    {
+      "rule_id": "booster",
+      "title_ko": "부스터",
+      "anti_pattern_en": "Boosters",
+      "detector": "line_regex",
+      "unit": "line",
+      "confidence_ceiling": "high",
+      "recommendation": "rewrite",
+      "min_signals": 1,
+      "advice": "강조어를 지우고, 강조하려는 행동을 완료 기준·예시·effort 설정으로 바꾸세요.",
+      "prior": {
+        "label": "illustrative prior — 자체 eval 필요",
+        "cost_delta_pct": 11.0,
+        "quality": null,
+        "source": "claude.dev 2026-12-08 §Boosters"
+      },
+      "patterns": [
+        {
+          "id": "bo-en-cap",
+          "regex": "\\b(IMPORTANT|CRITICAL|MUST|NEVER|ALWAYS|ESSENTIAL)\\b",
+          "flags": []
+        },
+        {
+          "id": "bo-ko-strong",
+          "regex": "\\b(절대|반드시|무조건|꼭)\\s*[^\\n]{0,12}(해야|하세요|한다|하라|해라|합니다|하십시오|하는\\s*것)",
+          "flags": []
+        },
+        {
+          "id": "bo-meta-ko",
+          "regex": "(매우|아주|정말)\\s*(중요|신경|주의)",
+          "flags": []
+        },
+        {
+          "id": "bo-meta-en",
+          "regex": "\\b(very|extremely|really)\\s+(important|critical)\\b",
+          "flags": [
+            "i"
+          ]
+        },
+        {
+          "id": "bo-exclaim",
+          "regex": "!{2,}",
+          "flags": []
+        },
+        {
+          "id": "bo-emoji",
+          "regex": "(🚨|❗|⚠️)",
+          "flags": []
+        },
+        {
+          "id": "bo-caps-word",
+          "regex": "\\b[A-Z]{4,}\\b",
+          "flags": [],
+          "note": "대문자 비율과 함께 판정"
+        },
+        {
+          "id": "bo-caps-phrase",
+          "regex": "\\b[A-Z]{4,}(\\s+[A-Z]{4,}){1,3}\\b",
+          "flags": [],
+          "note": "대문자 구"
+        },
+        {
+          "id": "bo-consequence",
+          "regex": "(어기면|위반하면|실패하면)\\s*(즉시|바로|큰일)",
+          "flags": []
+        }
+      ],
+      "guards": [
+        {
+          "id": "bo-guard-destructive",
+          "scope": "sentence",
+          "regex": "(하지\\s*마|금지|never|do\\s+not|don't)\\s*.{0,30}(삭제|지우|rm\\s+-rf|force|push|commit|--no-verify|배포)",
+          "why": "파괴적 행동 금지"
+        },
+        {
+          "id": "bo-guard-secret",
+          "scope": "paragraph",
+          "regex": "(secret|credential|token|password|개인정보|\\.env|api[_\\s-]?key)",
+          "why": "시크릿·개인정보 경계"
+        },
+        {
+          "id": "bo-guard-permission",
+          "scope": "paragraph",
+          "regex": "(permission|권한|deny|allow|승인|sandbox|격리)",
+          "why": "권한 경계"
+        },
+        {
+          "id": "bo-guard-format",
+          "scope": "line",
+          "regex": "(형식|format|schema|JSON|출력\\s*형식)",
+          "why": "출력 계약은 강조가 아니라 계약"
+        },
+        {
+          "id": "bo-guard-verifycmd",
+          "scope": "file",
+          "regex": "(verify_command|completion_criteria)",
+          "why": "측정 가능한 완료 기준"
+        },
+        {
+          "id": "bo-guard-negation",
+          "scope": "sentence",
+          "regex": "(반드시|절대|꼭|무조건)\\s*.{0,10}(하지\\s*는?\\s*말|하지\\s*않|는\\s*아니|no\\s+need)",
+          "why": "부정문은 강조가 아니다"
+        }
+      ],
+      "params": {
+        "supporting_signals": [
+          "bo-caps-word"
+        ]
+      }
+    },
+    {
+      "rule_id": "narrow-overlap",
+      "title_ko": "겹치는 좁은 도구",
+      "anti_pattern_en": "Narrow tools",
+      "detector": "tool_descriptions",
+      "unit": "tool-list",
+      "confidence_ceiling": "high",
+      "recommendation": "rewrite",
+      "min_signals": 1,
+      "advice": "두 도구를 하나의 일반 도구로 합치거나, 한쪽을 경계 도구로 남기고 다른 쪽을 지우세요. 경계를 강제하는 도구는 지우지 마세요.",
+      "prior": {
+        "label": "no numeric prior — 정성 지침만, 자체 eval 필요",
+        "cost_delta_pct": null,
+        "quality": null,
+        "source": "claude.dev 2026-12-08 §Narrow tools"
+      },
+      "params": {
+        "keys": [
+          "tools",
+          "functions"
+        ],
+        "min_chars": 40,
+        "medium": 0.75,
+        "high": 0.85,
+        "max_tools": 200,
+        "max_desc_chars": 1000,
+        "max_pairs": 10000
+      },
+      "patterns": [
+        {
+          "id": "no-tools",
+          "regex": "$^",
+          "flags": [],
+          "note": "tools 배열"
+        },
+        {
+          "id": "no-functions",
+          "regex": "$^",
+          "flags": [],
+          "note": "functions 배열"
+        }
+      ],
+      "guards": [
+        {
+          "id": "no-guard-boundary",
+          "scope": "line",
+          "regex": "(only|not\\s+for|오직|만\\s*(허용|가능)|금지|경계|deny|read-only|읽기\\s*전용|권한)",
+          "why": "경계 도구는 유지"
+        },
+        {
+          "id": "no-guard-distinct-io",
+          "scope": "json",
+          "structural": true,
+          "why": "두 도구의 input/output/returns 스키마가 실제로 다르면 다른 일을 한다(탐지기가 extra['io_differs']로 판정). v1.0의 정규식 . 은 input 키가 있는 모든 도구 정의를 억제해 이 규칙을 사실상 껐다"
+        },
+        {
+          "id": "no-guard-deprecated",
+          "scope": "line",
+          "regex": "(deprecated|사용하지\\s*마|legacy)",
+          "why": "별도 정리 대상"
+        }
+      ]
+    }
+  ]
+}

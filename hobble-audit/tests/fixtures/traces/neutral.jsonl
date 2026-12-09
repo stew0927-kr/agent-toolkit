@@ -1,0 +1,7 @@
+{"event":"run_start","run_id":"shift-07","ts":"2026-12-10T01:00:00Z","budget_max":6000,"remaining_tasks":12}
+{"event":"tool_call","run_id":"shift-07","call_id":"c1","tool":"lookup_order","args_hash":"9f2c"}
+{"event":"tool_result","run_id":"shift-07","call_id":"c1","result_hash":"71aa","status":"ok","tokens":180}
+{"event":"tool_call","run_id":"shift-07","call_id":"c2","tool":"lookup_order","args_hash":"9f2c"}
+{"event":"tool_result","run_id":"shift-07","call_id":"c2","result_hash":"71aa","status":"ok","tokens":175}
+{"event":"review","run_id":"shift-07","review_of":"c2","tool":"reviewer"}
+{"event":"run_end","run_id":"shift-07","status":"stopped","budget_used":2400,"remaining_tasks":3,"elapsed_ms":900000}

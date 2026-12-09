@@ -1,0 +1,14 @@
+{
+  "tools": [
+    {
+      "name": "lookup_order",
+      "description": "Look up an order by its id and return the full order record with status and line items.",
+      "input": {"order_id": "string"}
+    },
+    {
+      "name": "get_order",
+      "description": "Look up an order by its id and return the full order record with status and line items.",
+      "input": {"order_id": "string"}
+    }
+  ]
+}

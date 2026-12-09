@@ -1,0 +1,17 @@
+{
+  "schema": "hobble-eval/1",
+  "suite": "other-suite",
+  "cases": 44,
+  "metrics": {
+    "accuracy": {
+      "value": 0.8,
+      "direction": "higher",
+      "unit": "ratio"
+    },
+    "cost_usd": {
+      "value": 1.0,
+      "direction": "lower",
+      "unit": "usd"
+    }
+  }
+}
