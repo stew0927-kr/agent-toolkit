@@ -12,7 +12,7 @@ WHITELIST = {
     "hashlib", "io", "json", "os", "pathlib", "re", "sys", "tempfile", "time",
     "types", "typing", "unicodedata", "zoneinfo", "collections", "itertools", "math",
     "statistics", "traceback", "textwrap", "contextlib", "signal", "shutil", "errno",
-    "__future__",
+    "functools", "__future__",
 }
 FORBIDDEN_MODULES = {"zipfile", "tarfile", "socket", "subprocess", "ssl", "urllib", "http"}
 PRINT_ALLOWED = {"cli.py", "selftest.py"}

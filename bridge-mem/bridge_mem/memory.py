@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import random
 import re
@@ -707,8 +708,24 @@ class Memory:
                                         message="stored vector blob is invalid; skipped",
                                         detail={"id": str(note_id)}))
                 continue
-            score = cosine(query_vector, values, norm_a=qnorm,
-                           norm_b=float(stored_norm))
+            try:
+                nb = float(stored_norm)
+            except (TypeError, ValueError):
+                nb = 0.0
+            if not math.isfinite(nb) or nb <= 0:
+                # 저장된 norm이 손상됐으면 실제 값에서 다시 계산한다(행을 버리지 않고 순위를 지킨다).
+                warnings.append(Warning(code="BM-W114",
+                                        message="stored vector norm is invalid; recomputed from the vector",
+                                        detail={"id": str(note_id)}))
+                nb = vector_norm(values)
+            try:
+                score = cosine(query_vector, values, norm_a=qnorm, norm_b=nb)
+            except (TypeError, ValueError, VectorError):
+                # 저장된 norm이 0·음수·비수치면 한 행이 검색 전체를 죽이면 안 된다.
+                warnings.append(Warning(code="BM-W114",
+                                        message="stored vector norm is invalid; skipped",
+                                        detail={"id": str(note_id)}))
+                continue
             raw_hits.append((str(note_id), score, int(ts)))
         raw_hits.sort(key=lambda item: (-item[1], -item[2], item[0]))
         status = "used"

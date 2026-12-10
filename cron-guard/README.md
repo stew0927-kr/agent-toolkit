@@ -210,7 +210,7 @@ python -m cron_guard migration-verify --plan 2026-12-04-cutover \
 | 이관 갭 3종 대조 | `migration-audit` exit 20 |
 | 4줄 기록·폐기 표시 후 재대조 | exit 0 |
 | 지연 판정 40분 / 4시간 | exit 10 / 20 |
-| 테스트 | `python -m unittest discover -s tests` 183개 통과 |
+| 테스트 | `python -m unittest discover -s tests` 196개 통과 |
 
 ## 구조
 
@@ -238,3 +238,9 @@ reports/         # 실측 리포트(self-demo, demo-board)
 - 스케줄러가 아닙니다. cron·systemd·작업 스케줄러가 부르는 쪽이고, cron-guard는 **불렸는지·성공했는지**를 기록·판정합니다.
 - 여러 프로세스가 같은 DB에 동시에 쓰는 클러스터가 아닙니다. SQLite의 단일 writer 제약을 그대로 두고, WAL + 짧은 트랜잭션으로 버팁니다.
 - 알림 채널을 직접 만들지 않습니다. HTTP webhook 하나만 쏘고, 슬랙·메일 연동은 받는 쪽 몫입니다.
+
+## 최근 수정 (2026-12-11)
+
+- `* * * * *`처럼 자주 도는 cron이 5,000히트 상한에서 잘려 **거짓 "최대 간격 10일"** 경고를 내던 문제를 고쳤다(전 구간 스캔).
+- `wrap --now`(재현 시계)에서 `finished_at`·`last_success_at`이 실제 벽시계로 섞이던 문제 — 이제 주입한 시계 위에서 계산한다.
+- webhook **4xx(408·429 제외)는 즉시 `dead`**로 닫는다. 설정 오류를 8회·최대 1시간 재시도하며 숨기지 않는다.

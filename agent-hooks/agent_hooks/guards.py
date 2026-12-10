@@ -847,13 +847,22 @@ def stop_gate(
         )
 
     denies: list[str] = []
+
+    def _pattern_ok(pattern: str, label: str) -> bool:
+        try:
+            re.compile(pattern)
+        except re.error as exc:
+            denies.append(f"`{label}` 설정 정규식이 올바르지 않습니다: {exc}")
+            return False
+        return True
+
     if config.get("stop_gate.require_done", True):
         pattern = config.get("stop_gate.done_pattern") or r"^\s*DONE:\s*\S"
-        if not re.search(pattern, message, re.MULTILINE):
+        if _pattern_ok(pattern, "stop_gate.done_pattern") and not re.search(pattern, message, re.MULTILINE):
             denies.append("`DONE: <한 줄>`이 없습니다 (무엇이 끝났는지).")
     if config.get("stop_gate.require_evidence", True):
         pattern = config.get("stop_gate.evidence_pattern") or r"^\s*EVIDENCE:\s*\S"
-        if not re.search(pattern, message, re.MULTILINE):
+        if _pattern_ok(pattern, "stop_gate.evidence_pattern") and not re.search(pattern, message, re.MULTILINE):
             denies.append("`EVIDENCE: <실행한 명령·출력·경로>`가 없습니다 (증거 없는 완료는 인정하지 않습니다).")
 
     if denies:

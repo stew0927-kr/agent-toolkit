@@ -10,7 +10,7 @@ __all__ = [
     "resolve_root",
     "is_unsafe_root", "is_within", "module_info", "module_name_of", "is_test_path",
     "kind_rank", "node_sort_key", "token_estimate", "iso_now",
-    "sha256_bytes", "sha256_file", "emit", "dumps", "strip_control",
+    "sha256_bytes", "sha256_file", "emit", "dumps", "strip_control", "like_escape",
     "write_text_if_absent",
     "split_ext", "parent_package", "package_chain",
 ]
@@ -114,6 +114,11 @@ def package_chain(module: str, is_package: bool) -> list[str]:
         parts = parts[:-1]
     _ = is_package
     return [".".join(parts[:i]) for i in range(1, len(parts) + 1)]
+
+
+def like_escape(text: str) -> str:
+    """Escape ``%`` and ``_`` for a SQL LIKE pattern used with ESCAPE '\\'."""
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def is_test_path(relpath: str) -> bool:

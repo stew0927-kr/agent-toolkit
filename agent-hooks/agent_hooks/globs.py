@@ -144,10 +144,15 @@ def _translate(pattern: str) -> str:
 
 @lru_cache(maxsize=2048)
 def _regex_for(pattern: str, anchor: bool) -> re.Pattern[str]:
-    body = _translate(pattern)
-    if not anchor:
-        body = r"(?:.*/)?" + body
-    return re.compile("^" + body + "$")
+    prefix = "" if anchor else r"(?:.*/)?"
+    body = prefix + _translate(pattern)
+    try:
+        return re.compile("^" + body + "$")
+    except re.error:
+        # `config/[!].json`처럼 빈 문자 클래스를 만드는 오타는 정규식 컴파일을 터뜨린다.
+        # 훅에서 예외가 나면 가드가 "오류"로 끝나고, allow 경로에서는 통과로 보인다.
+        # 매칭 함수는 어떤 패턴에도 답을 내야 하므로 리터럴 비교로 폴백한다.
+        return re.compile("^" + prefix + re.escape(pattern) + "$")
 
 
 def match_glob(pattern: str, path: str, casefold: bool = False) -> bool:

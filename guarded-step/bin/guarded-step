@@ -1,0 +1,8 @@
+#!/bin/sh
+# POSIX launcher: works from a checkout. guarded_step lives one level up.
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if ! python3 -c "import guarded_step" >/dev/null 2>&1; then
+  PYTHONPATH="$here/..${PYTHONPATH:+:$PYTHONPATH}"
+  export PYTHONPATH
+fi
+exec python3 -m guarded_step "$@"

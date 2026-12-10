@@ -78,15 +78,23 @@ def bundle_sha256(manifest):
 
 
 def document_depth(obj):
-    if isinstance(obj, dict):
-        if not obj:
-            return 1
-        return 1 + max(document_depth(value) for value in obj.values())
-    if isinstance(obj, list):
-        if not obj:
-            return 1
-        return 1 + max(document_depth(item) for item in obj)
-    return 1
+    """Nesting depth of a parsed JSON document (iterative: deep input must not
+    raise ``RecursionError`` before the depth limit can reject it)."""
+    depth = 0
+    stack = [(obj, 1)]
+    while stack:
+        node, level = stack.pop()
+        if isinstance(node, dict) and node:
+            for value in node.values():
+                stack.append((value, level + 1))
+            continue
+        if isinstance(node, list) and node:
+            for item in node:
+                stack.append((item, level + 1))
+            continue
+        if level > depth:
+            depth = level
+    return depth
 
 
 def check_document(raw, what="document"):
@@ -110,6 +118,11 @@ def check_document(raw, what="document"):
         obj = json.loads(text)
     except json.JSONDecodeError as exc:
         raise ValueError("%s is not JSON: %s" % (what, exc))
+    except RecursionError as exc:  # pragma: no cover - 구현별 안전망
+        raise ValueError("%s is nested too deeply to parse: %s" % (what, exc))
+    except ValueError as exc:
+        # 4300자리 초과 정수 리터럴 등: 파서가 아니라 리터럴 해석에서 나는 오류.
+        raise ValueError("%s has an unparsable literal: %s" % (what, exc))
     if document_depth(obj) > MAX_DOCUMENT_DEPTH:
         raise ValueError("%s is deeper than %d" % (what, MAX_DOCUMENT_DEPTH))
     return obj

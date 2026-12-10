@@ -121,6 +121,7 @@ def exit_code_for_result(result: StreamResult, *, allow_partial: bool = False) -
         "DEADLINE": EXIT_DEADLINE,
         "PROTOCOL": EXIT_PROTOCOL,
         "STORE": EXIT_STORE,
+        "USAGE": EXIT_USAGE,
     }
     code = reason_map.get(result.stop_reason, EXIT_INTERNAL)
     if allow_partial and code in _ALLOW_PARTIAL_CODES:
@@ -299,7 +300,15 @@ def _parse_headers(raw_headers: Sequence[str]) -> dict[str, str]:
         key = key.strip()
         if not key:
             raise UsageError(f"헤더 이름이 비어 있습니다: {h!r}", code="SG-U005")
-        hdrs[key] = value.strip()
+        value = value.strip()
+        # CR/LF는 헤더 주입이며, NUL·기타 제어문자는 http.client가 늦게 ValueError로 터뜨린다.
+        # 여기서 막아야 exit 3(전송 오류)이 아니라 exit 1(사용법)로 깂끔하게 돌려준다.
+        for part_name, part in (("이름", key), ("값", value)):
+            if any(ch in part for ch in ("\r", "\n", "\x00")):
+                raise UsageError(
+                    f"헤더 {part_name}에 개행·NUL을 넣을 수 없습니다: {h!r}", code="SG-U005"
+                )
+        hdrs[key] = value
     return hdrs
 
 
@@ -317,6 +326,11 @@ def _validate_fetch_args(args: argparse.Namespace) -> None:
         raise UsageError(f"--timeout은 0보다 큰 유한한 초여야 합니다: {timeout!r}", code="SG-U004")
     if args.reconnects < 0:
         raise UsageError(f"--reconnects는 0 이상이어야 합니다: {args.reconnects}", code="SG-U004")
+    if args.data is not None and args.data_file is not None:
+        # 둘 다 오면 본문이 조용히 하나로 덮여, 보낸 줄 알았던 요청이 다른 본문으로 나간다.
+        raise UsageError("--data와 --data-file은 함께 쓸 수 없습니다", code="SG-U003")
+    if args.text_path is not None and not args.text_path.strip():
+        raise UsageError("--text-path는 비어 있을 수 없습니다", code="SG-U003")
     # URL은 상태 디렉터리를 만들기 전에 검증한다(잘못된 포트/스킴으로 빈 run이 남지 않도록).
     try:
         parsed = urllib.parse.urlsplit(args.url)

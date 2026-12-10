@@ -20,3 +20,7 @@ py-codegraph mcp-serve             # stdio MCP: codegraph_explore/cycles/affecte
 - 상태: **P6**. `python3 -m unittest discover -s tests` 전부 통과.
 - 실측: [`reports/bench.md`](reports/bench.md)(성능) · [`reports/truth-check.md`](reports/truth-check.md)(검증 truth.json 74/74) · [`reports/self-demo.md`](reports/self-demo.md)(왕복 시연).
 - 동결 코퍼스: `evals/corpus` + `evals/expected` + `evals/corpus.sha256` (`scripts/gen_expected.py`로 재생성).
+
+## 최근 수정 (2026-12-11)
+
+- `affected --package`가 디렉터리 접두사를 LIKE 와일드카드로 넘겨 `my_pkg/`가 `myXpkg/…`까지 끌어오던 문제(`LIKE … ESCAPE`).

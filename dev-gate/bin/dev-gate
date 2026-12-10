@@ -1,0 +1,4 @@
+#!/bin/sh
+# POSIX 래퍼: 이 스크립트 옆 폴더의 dg.py를 부른다.
+here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+exec python3 "$here/dg.py" "$@"

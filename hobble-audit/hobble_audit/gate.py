@@ -210,14 +210,18 @@ def evaluate_gate(con: sqlite3.Connection, *, policy: GatePolicy,
                 "SELECT payload_json FROM audit_events WHERE event_type='decision' "
                 "AND subject_id=? ORDER BY id DESC LIMIT 1",
                 (decision.decision_id,)).fetchone()
-            expected = ledger.digest_for_decision(decision)
             if audit_row is None:
                 add(_reason(
                     "HOB-G017", "block", "결정의 감사 기록이 없습니다(원장 손상)",
                     finding_id=row.finding_id, hint="export-ledger --verify/백업 복원"))
             else:
-                payload = json.loads(audit_row["payload_json"])
-                if payload.get("decision_digest") != expected:
+                try:
+                    payload = json.loads(audit_row["payload_json"])
+                except (TypeError, json.JSONDecodeError):
+                    # 원장 손상을 "게이트 예외"로 터뜨리면 판정 자체가 사라진다 — 차단 사유로 낸다.
+                    payload = None
+                expected = ledger.digest_for_decision(decision)
+                if not isinstance(payload, dict) or payload.get("decision_digest") != expected:
                     add(_reason(
                         "HOB-G017", "block",
                         "결정 다이제스트가 감사 기록과 다릅니다(변조 의심)",

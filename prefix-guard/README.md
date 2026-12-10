@@ -190,3 +190,8 @@ python -m prefix_guard doctor --json
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — 두 렌더·사다리·자원 수명 한 장
 - [`docs/RUNBOOK.md`](docs/RUNBOOK.md) — "히트율이 떨어졌을 때" 5단계
 - [`docs/CI-PATCH.md`](docs/CI-PATCH.md) — 루트 ci.yml/README 패치
+
+## 최근 수정 (2026-12-11)
+
+- `--rules-file` 사용자 정규식을 **한 번만 컴파일**한다(메시지·레코드마다 재컴파일 제거).
+- 사용자 규칙 수(200)·정규식 길이(4,096자) 상한을 두어 한 파일로 스캔 비용을 통제 불가능하게 만들지 못한다. ReDoS 노출면 64 KiB 슬라이스는 그대로다.

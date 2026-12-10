@@ -133,7 +133,7 @@ JSON 순도를 위해 자동으로 끔). `--timeout`만 주고 `--slow-after`를
 ## 개발
 
 ```bash
-python3 -m unittest discover -s tests -t . -v     # 167 tests
+python3 -m unittest discover -s tests -t . -v     # 182 tests
 ./bin/circuit-guard selftest                      # 40/40
 ./bin/circuit-guard bench --store sqlite --calls 2000
 ```
@@ -144,3 +144,7 @@ python3 -m unittest discover -s tests -t . -v     # 167 tests
   돌려도 스레드가 남지 않는다(감사 G-1/CIG-02).
 - 계약·설계: `docs/PLAN.md`(v2.1), 구현 지도: `docs/ARCHITECTURE.md`.
 - 시각판정은 `Clock` 주입(테스트는 `ManualClock`), 난수는 `random.Random(seed)`.
+
+## 최근 수정 (2026-12-11)
+
+- 설정의 `NaN`/`Infinity`를 거절한다. `json.load`는 이를 받아들이고 `NaN <= 0`이 False라 `"timeout": NaN`이 검증을 통과해 타임아웃·개방 시간이 무력화됐다.

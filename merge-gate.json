@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "allow_paths": ["**"],
+  "fixture_paths": ["**/tests/**", "**/evals/**", "**/fixtures/**"],
+  "deny_paths": [
+    ".env", "**/.env", "**/id_rsa", "**/id_ed25519", "**/*.pem", "**/*.key",
+    "secrets/**", "**/secrets/**", ".aws/**", "**/.aws/**", ".ssh/**", "**/.ssh/**"
+  ],
+  "evidence_required": true,
+  "done_line_file": "DONE.md",
+  "isolation": {"timeout_s": 1500}
+}

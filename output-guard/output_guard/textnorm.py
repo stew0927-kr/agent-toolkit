@@ -19,6 +19,15 @@ _DASHES = {"\u2013", "\u2014", "\u2015", "\u223c", "\uff5e", "\u301c"}
 _QUOTES = {"\u201c", "\u201d", "\u201e", "\u2018", "\u2019", "\u2032", "\u2033"}
 _TAG_RE = re.compile(r"<[^>]*>")
 _ENTITY_RE = re.compile(r"&(#x?[0-9a-fA-F]+|[a-zA-Z]+);")
+# 사용자에게 보이지 않는 블록. 값 대조의 근거가 될 수 없으므로 먼저 지운다.
+_HIDDEN_BLOCK_RE = re.compile(
+    r"<!--.*?-->"
+    r"|<script\b[^>]*>.*?</script\s*>"
+    r"|<style\b[^>]*>.*?</style\s*>"
+    r"|<template\b[^>]*>.*?</template\s*>"
+    r"|<noscript\b[^>]*>.*?</noscript\s*>",
+    re.IGNORECASE | re.DOTALL,
+)
 _ENTITIES = {"amp": "&", "lt": "<", "gt": ">", "quot": '"', "apos": "'", "nbsp": " ",
              "middot": "·", "hellip": "…", "ndash": "–", "mdash": "—"}
 
@@ -62,6 +71,27 @@ def _transform(text: str, mapping: list[int], fn) -> tuple[str, list[int]]:
         for produced in replacement:
             out.append(produced)
             new_map.append(mapping[index])
+    new_map.append(mapping[len(text)])
+    return "".join(out), new_map
+
+
+def _strip_hidden_blocks(text: str, mapping: list[int]) -> tuple[str, list[int]]:
+    """`<script>`·`<style>`·주석처럼 화면에 보이지 않는 구역을 지운다.
+
+    예전에는 태그만 벗기고 본문을 남겨 두어, 렌더된 페이지에는 없는 숫자·이름을
+    소스에서 "확인"할 수 있었다(값 대조가 조용히 느슨해짐).
+    """
+    out: list[str] = []
+    new_map: list[int] = []
+    position = 0
+    for match in _HIDDEN_BLOCK_RE.finditer(text):
+        for index in range(position, match.start()):
+            out.append(text[index])
+            new_map.append(mapping[index])
+        position = match.end()
+    for index in range(position, len(text)):
+        out.append(text[index])
+        new_map.append(mapping[index])
     new_map.append(mapping[len(text)])
     return "".join(out), new_map
 
@@ -126,6 +156,7 @@ def normalize(raw: str, source_format: str = "text") -> NormText:
     text = raw
     mapping = _identity(text)
     if source_format in ("html", "htm"):
+        text, mapping = _strip_hidden_blocks(text, mapping)
         text, mapping = _strip_tags(text, mapping)
         text, mapping = _restore_entities(text, mapping)
     elif source_format in ("markdown", "md"):

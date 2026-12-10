@@ -31,7 +31,8 @@ from .store import PartialStore, request_fingerprint
 
 DEFAULT_MAX_DECODED_BYTES = 128 * 1024 * 1024  # 128 MiB
 _READ_CHUNK_BYTES = 16 * 1024
-_DECOMPRESS_STEP_BYTES = 64 * 1024
+_DECOMPRESS_MEMBER_STEP_BYTES = 64 * 1024
+_DECOMPRESS_STEP_BYTES = _DECOMPRESS_MEMBER_STEP_BYTES  # 하위 호환(기존 이름)
 
 # 중복 제거 집합 상한 (장기 스트림 OOM 방지, SG-A6)
 MAX_SEEN_IDS = 10_000
@@ -102,7 +103,7 @@ class _StreamDecompressor:
             room = self.max_decoded_bytes - self.decoded_total
             if room <= 0:
                 raise ProtocolError("압축 해제 바이트 상한 초과(폭탄 의심)", code="SG-P003")
-            step = min(_DECOMPRESS_STEP_BYTES, room + 1)
+            step = min(_DECOMPRESS_MEMBER_STEP_BYTES, room + 1)
             try:
                 out = self._z.decompress(pending, step)
             except zlib.error as exc:
@@ -121,6 +122,15 @@ class _StreamDecompressor:
                 if self.decoded_total > self.max_decoded_bytes:
                     raise ProtocolError("압축 해제 바이트 상한 초과(폭탄 의심)", code="SG-P003")
                 yield out
+
+            # gzip은 여러 member를 이어 붙이는 것이 허용된다(RFC 1952 §2.2). zlib는 첫 member가
+            # 끝나면 나머지를 unused_data에만 담아 두므로, 새 decompressobj를 열어 이어 읽지 않으면
+            # 두 번째 member부터가 조용히 사라진다(스트림 절반 유실).
+            unused = self._z.unused_data
+            if self._mode == "gzip" and unused:
+                self._z = zlib.decompressobj(16 + zlib.MAX_WBITS)
+                pending = unused
+                continue
             pending = self._z.unconsumed_tail
             if not pending and not out:
                 break
@@ -270,6 +280,9 @@ class _StreamState:
         self.parser = parser
         self.last_event_id = last_event_id
         self.seen_ids = _SeenIds()
+        # 재연결 직후 재전송 구간에서만 중복 id를 걸러낸다. 같은 연결 안에서 서버가 id를
+        # 고정해 보내는 경우(예: 모든 이벤트에 id: 0)까지 지우면 이벤트가 통째로 사라진다.
+        self.replay_pending = False
         self.status: int = 0
         self.bytes_wire: int = 0
         self.bytes_decoded: int = 0
@@ -306,16 +319,18 @@ def _read_events(
             return False
         attempt += 1
         state.reconnects += 1
+        state.replay_pending = True
         _cancellable_sleep(_backoff_delay(attempt, state.retry_ms), token, deadline)
         return True
 
     def _accept(ev: SSEEvent) -> bool:
         """중복(id 재전송) 이벤트를 걸러낸다. 수락하면 True."""
         if ev.id is not None:
-            if ev.id in state.seen_ids:
+            if state.replay_pending and ev.id in state.seen_ids:
                 state.skipped_events += 1
                 return False
             state.seen_ids.add(ev.id)
+            state.replay_pending = False
             state.last_event_id = ev.id
         if ev.retry is not None:
             state.retry_ms = ev.retry
@@ -598,7 +613,8 @@ class StreamClient:
             state.error = exc.to_dict()
         except UsageError as exc:
             # 예: 재시도 중 잘못된 포트를 만난 경우 — 기록만 하고 호출자에게 그대로 올린다.
-            state.stop_reason = "CANCELLED"
+            # 취소(CANCELLED)와 구분해야 부분 결과를 이어받을 때 이유를 오해하지 않는다.
+            state.stop_reason = "USAGE"
             state.complete = False
             state.error = exc.to_dict()
             pending = exc

@@ -58,10 +58,15 @@ class Anchor:
         current = self.read()
         if current is not None:
             try:
-                if int(current.get("seq", -1)) > int(seq):
-                    return False
+                current_seq = int(current.get("seq", -1))
             except (TypeError, ValueError):
-                pass
+                current_seq = -1
+            if current_seq > int(seq):
+                return False
+            if current_seq == int(seq) and current.get("hash") != hash_hex:
+                # 같은 길이에서 해시가 다르다 = 체인이 같은 자리에서 다시 쓰였다.
+                # 앵커를 덮어쓰면 유일한 외부 증거가 사라지므로 거절한다(N-2).
+                return False
         payload = {
             "schema": 1,
             "db_id": self.db_id,

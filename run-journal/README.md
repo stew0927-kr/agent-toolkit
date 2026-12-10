@@ -120,3 +120,7 @@ python -m unittest discover -s tests -q
 * `docs/ARCHITECTURE.md` — modules and why they are shaped this way.
 * `docs/RUNBOOK.md` — operating it.
 * `reports/self-check.md` — measured results of this build.
+
+## 최근 수정 (2026-12-11)
+
+- 앵커는 **같은 길이에서 해시가 바뀐**(체인 재작성) 갱신도 거절한다. 예전에는 뒤로 가는 갱신만 막아, 재작성 후 다음 쓰기가 앵커를 새 해시로 덮어써 유일한 외부 증거가 사라졌다. 거절은 `W014`로 드러난다.

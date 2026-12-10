@@ -1209,7 +1209,9 @@ class Ledger:
         base_backoff_sec: int = 30,
         max_backoff_sec: int = 3600,
         http_status: Optional[int] = None,
+        permanent: bool = False,
     ) -> Optional[dict[str, Any]]:
+        """발송 실패를 기록한다. ``permanent=True``(4xx 등)면 시도 횟수와 무관하게 dead."""
         stamp_dt = parse_ts(now)
         assert stamp_dt is not None
         stamp = iso(stamp_dt)
@@ -1223,7 +1225,7 @@ class Ledger:
                 # in the retry queue (and send it twice).
                 return
             attempts = int(row["attempts"])
-            if attempts >= max_attempts:
+            if permanent or attempts >= max_attempts:
                 conn.execute(
                     "UPDATE outbox SET status = 'dead', last_error = ?, claimed_at = NULL, "
                     "http_status = ? WHERE id = ?",

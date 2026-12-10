@@ -39,6 +39,9 @@ SCHEMA_VERSION = 1
 DEFAULT_TIMEZONE = "Asia/Seoul"
 MAX_TTL_SEC = 86400.0
 MAX_TOKENS = 1_000_000_000
+# 창 합산에서 '미래' 행을 제외할 때 허용하는 시계 오차. 0으로 두면 동시에 들어온 다른 프로세스의
+# 예약(started_at이 내 시각보다 수 ms 뒤)도 미래 행으로 빠져 동시 호출 상한이 뚫린다.
+CLOCK_SKEW_TOLERANCE_SEC = 60.0
 
 # 실제 구현 스키마의 필수 표. 다른 도구 DB에 표를 심지 않기 위한 신원 판정에 쓴다.
 REQUIRED_TABLES = frozenset({"limits", "reservations", "cooldowns", "kill_switches", "pricing"})
@@ -248,6 +251,12 @@ class BudgetLedger:
         utc_offset_minutes: int | None = None,
     ) -> None:
         self.db_path = Path(db_path)
+        if self.db_path.is_dir():
+            # sqlite는 디렉터리를 'unable to open'으로만 알려 준다 — 원인을 바로잡아 알려 준다.
+            raise UsageError(
+                f"--db 경로가 디렉터리입니다: {self.db_path} (SQLite 파일 경로를 지정하세요)",
+                code="BC-U012",
+            )
         self.busy_timeout_ms = int(busy_timeout_ms)
         self.default_ttl_sec = float(default_ttl_sec)
         self.max_ttl_sec = float(max_ttl_sec)
@@ -792,8 +801,8 @@ class BudgetLedger:
                 wsec = int(lim["window_sec"])
                 wstart = _window_start(wtype, wsec, ts, self._tz())
 
-                where = ["started_at >= ?"]
-                params: list[Any] = [wstart]
+                where = ["started_at >= ?", "started_at <= ?"]
+                params: list[Any] = [wstart, ts + CLOCK_SKEW_TOLERANCE_SEC]
                 if stype == "job":
                     where.append("job = ?")
                     params.append(skey)

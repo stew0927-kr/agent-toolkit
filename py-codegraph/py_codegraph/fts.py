@@ -7,7 +7,7 @@ __all__ = ["build_match", "tokenize", "search", "like_escape", "search_imports"]
 import re
 
 from .model import NodeView
-from .util import NFC, strip_control
+from .util import NFC, like_escape, strip_control
 
 MAX_TOKENS = 16
 MAX_TOKEN_LEN = 64
@@ -45,9 +45,8 @@ def build_match(text: str) -> tuple[str | None, list[str]]:
     return " ".join(parts), tokens
 
 
-def like_escape(token: str) -> str:
-    """Escape ``%`` and ``_`` for a LIKE pattern with ESCAPE '\\'."""
-    return token.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+# `like_escape` lives in util (a lower layer) so `affected` can use it too;
+# this name stays for callers that imported it from here.
 
 
 def _row_to_view(row, score: float = 0.0) -> NodeView:
