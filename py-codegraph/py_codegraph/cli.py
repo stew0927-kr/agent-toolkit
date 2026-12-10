@@ -60,6 +60,7 @@ class _Parser(argparse.ArgumentParser):
 def build_parser() -> argparse.ArgumentParser:
     """Build the argparse tree for every subcommand."""
     parser = _Parser(prog="py-codegraph")
+    parser.add_argument("--version", action="version", version="py-codegraph %s" % __version__)
     subparsers = parser.add_subparsers(dest="command")
 
     def common(name: str, help_text: str) -> argparse.ArgumentParser:

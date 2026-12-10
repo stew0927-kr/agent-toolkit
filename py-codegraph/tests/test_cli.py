@@ -14,6 +14,12 @@ from py_codegraph.errors import FTS5Unavailable
 class TestCli(unittest.TestCase):
     """T-CLI-01~09: round trips, exit codes, JSON and output hygiene."""
 
+    def test_version_flag(self):
+        """`--version` prints one line and exits 0 (all 13 tools share it)."""
+        code, out, _err = support.run_main(["--version"])
+        self.assertEqual(0, code)
+        self.assertIn("py-codegraph", out)
+
     def test_round_trip(self):
         """T-CLI-01: init → update → explore through ``main``."""
         with support.temp_dir() as root:
@@ -101,13 +107,21 @@ class TestCli(unittest.TestCase):
             self.assertEqual("", out)
 
     def test_windows_launcher(self):
-        """T-CLI-09: the .cmd launcher prefers py -3 and falls back."""
+        """T-CLI-09: `.cmd`는 py -3를 먼저 쓰고, 모듈은 괄호 블록 밖에서 한 번만 부른다.
+
+        `%*`를 `if (...)` 안에 넣으면 인자에 `)`나 `&`가 들어오는 순간 cmd 파서가
+        문장을 잘못 끊는다(`--paths "src/(old)/a.py"`). 그래서 정확한 명령 문자열이
+        아니라 "한 번만, 블록 밖에서"를 고정한다.
+        """
         path = os.path.join(os.path.dirname(__file__), "..", "bin",
                             "py-codegraph.cmd")
         with open(path, encoding="utf-8") as handle:
             text = handle.read()
-        self.assertIn("py -3 -m py_codegraph", text)
-        self.assertIn("python -m py_codegraph", text)
+        self.assertIn('set "PY=py -3"', text)   # py 런처를 먼저
+        self.assertIn('set "PY=python"', text)  # 없으면 python
+        invocations = [line.strip() for line in text.splitlines()
+                       if "-m py_codegraph" in line]
+        self.assertEqual(["%PY% -m py_codegraph %*"], invocations)
 
 
 if __name__ == "__main__":

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import unittest
+from unittest import mock
 
 import support
 from py_codegraph import db
@@ -70,6 +71,32 @@ class TestSchema(unittest.TestCase):
             with self.assertRaises(Exception):
                 db.check_schema(con)
             con.close()
+
+    def test_rejected_schema_closes_the_connection(self):
+        """connect(check=True) must not leak the handle when the index is rejected.
+
+        An unclosed connection keeps the .db/.wal open; on Windows the next
+        open then fails with a sharing violation.
+        """
+        with support.temp_dir() as root:
+            path = os.path.join(root, "i.db")
+            con = db.connect(path)
+            db.create_schema(con)
+            con.close()
+            opened = []
+            real = db._open_uri
+
+            def spy(uri, readonly, timeout_ms):
+                handle = real(uri, readonly, timeout_ms)
+                opened.append(handle)
+                return handle
+
+            with mock.patch.object(db, "_open_uri", spy):
+                with self.assertRaises(Exception):
+                    db.connect(path, check=True)
+            self.assertEqual(1, len(opened))
+            with self.assertRaises(sqlite3.ProgrammingError):
+                opened[0].execute("SELECT 1")
 
     def test_fts5_unavailable_maps_to_exit_5(self):
         """T-DB-03: an FTS5-less build becomes E_FTS5_UNAVAILABLE."""

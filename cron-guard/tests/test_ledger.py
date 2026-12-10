@@ -79,6 +79,15 @@ class SchemaTests(LedgerTestCase):
         Ledger(nested)
         self.assertTrue(nested.exists())
 
+    def test_directory_as_db_path_is_a_config_error(self) -> None:
+        # sqlite3는 디렉터리를 "unable to open database file"로 돌려주고, 그대로 두면
+        # CLI가 "내부 오류: OperationalError"(exit 3)로 나왔다.
+        target = Path(self._tmp.name) / "adir"
+        target.mkdir()
+        with self.assertRaises(ConfigError) as caught:
+            Ledger(target)
+        self.assertIn("디렉터리", str(caught.exception))
+
 
 class JobTests(LedgerTestCase):
     def test_register_and_get(self) -> None:

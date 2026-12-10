@@ -12,12 +12,13 @@
 - **리다이렉트 자격증명 보호**: `(scheme, host, port)` 3-튜플이 바뀌면 `Authorization`/`Cookie`/`X-Api-Key`/`Proxy-Authorization`을 제거합니다(https→http 다운그레이드 포함).
 - **재연결**: `--reconnects N`이면 `Last-Event-ID`가 없어도, 연결 실패에서도 재시도하며 서버 `retry:`(ms)를 백오프 기준으로 씁니다(상한 30초). 4xx는 429만 재시도합니다.
 - **저장소 안전**: 상태 디렉터리 `0700`, `partial.json`·`events.jsonl`·`text.part` `0600`(POSIX, umask 무시). 이미 있는 `run_id`를 `--resume` 없이 다시 쓰면 거부합니다(`SG-S006`).
+- **텍스트 출력 제어**: `--out PATH`(원자적 교체, `.<name>.sg-tmp`), `--data-join STR`, `--max-events N`(이벤트 수 상한, 초과 시 `SG-P005`).
 
 ## 실행
 ```bash
 PYTHONPATH=. python -m stream_guard selftest      # 내장 자가 검증(exit 0)
 PYTHONPATH=. python -m stream_guard doctor        # state-dir 쓰기·파이썬 버전 점검
-PYTHONPATH=. python -m unittest discover -s tests # 테스트 44개
+PYTHONPATH=. python -m unittest discover -s tests # 테스트 63개
 ```
 
 ## 명령
@@ -28,10 +29,16 @@ PYTHONPATH=. python -m unittest discover -s tests # 테스트 44개
 stream-guard fetch URL [-X METHOD] [-H 'Key: value']... [--data JSON | --data-file PATH]
                       [--deadline SEC] [--timeout SEC] [--reconnects N]
                       [--run-id ID] [--resume] [--no-save-partial] [--allow-partial]
-                      [--require-done] [--events] [--no-text] [--text-path delta.content]
+                      [--require-done] [--events] [--no-text] [--text]
+                      [--text-path delta.content] [--data-join STR] [--out PATH]
+                      [--max-events N]
 
+# 텍스트를 파일로 받고 stdout에는 요약만 (원자적 교체)
 stream-guard fetch https://api.example.com/v1/chat -H "Authorization: Bearer $KEY" \
-    --text-path delta.content --run-id chat-001
+    --text-path delta.content --data-join '' --out answer.txt --run-id chat-001
+
+# 이벤트 200개까지만 받는다(초과하면 SG-P005, exit 10)
+stream-guard fetch https://api.example.com/v1/chat --max-events 200 --out out.txt
 
 # 중단된 실행 이어받기 (같은 run-id가 없으면 exit 7, 조용히 새로 시작하지 않음)
 stream-guard fetch https://api.example.com/v1/chat -H "Authorization: Bearer $KEY" \
@@ -48,8 +55,9 @@ stream-guard selftest
 stream-guard doctor [--state-dir DIR]
 ```
 
-`--version`은 `stream-guard <version>`을 출력합니다. `--json`과 `--events`, `--resume`과 `--no-save-partial`, `--run-id`와 `--no-save-partial`은 함께 쓸 수 없습니다(`SG-U003`, exit 1).
-`--timeout`은 0보다 큰 유한한 초, `--reconnects`는 0 이상이어야 합니다(`SG-U004`, exit 1).
+`--version`은 `stream-guard <version>`을 출력합니다. `--json`과 `--events`, `--resume`과 `--no-save-partial`, `--run-id`와 `--no-save-partial`, `--data`와 `--data-file`, `--events`와 명시 `--text`, `--events`와 `--text-path`, `--text-path`와 `--no-text`는 함께 쓸 수 없습니다(`SG-U003`, exit 1).
+`--timeout`은 0보다 큰 유한한 초, `--reconnects`·`--max-events`는 0 이상이어야 합니다(`SG-U004`, exit 1).
+`--out`은 텍스트를 `.<name>.sg-tmp`에 쓰고 `os.replace`로 교체하며, stdout에는 `events N · text M chars → PATH` 요약 한 줄만 남깁니다(`--json`이면 JSON만). `--events`와 같이 주면 NDJSON은 stdout, 텍스트는 파일로만 가고 요약은 NDJSON을 깨지 않도록 stderr로 갑니다. 빈 `--out` 값은 `SG-U003`입니다.
 
 ## 종료 코드
 | 코드 | 의미 | 대표 상황 |
@@ -64,7 +72,7 @@ stream-guard doctor [--state-dir DIR]
 | 7 | 저장소 오류 | 기존 `run_id` 재사용(`SG-S006`), `--resume` 대상 없음(`SG-S004`), fingerprint 불일치(`SG-S005`), 권한(`SG-S001`) |
 | 8 | selftest 실패 | 내장 검증 불일치 |
 | 9 | 내부 오류 | `SG-X001` |
-| 10 | 프로토콜 오류 | 이벤트 상한 초과(`SG-P002`), 디코딩 상한(`SG-P003`) |
+| 10 | 프로토콜 오류 | 이벤트 상한 초과(`SG-P002`), 디코딩 상한(`SG-P003`), `--max-events` 초과(`SG-P005`) |
 | 130 | 파이프 절단 / SIGINT 2회 | `\| head` 같은 소비자 종료(무음), 두 번째 신호 |
 
 `argparse` 오류는 이 표의 **1**로 통일됩니다(`EXIT_EOF=2`와 겹치지 않음). 모든 오류는 traceback 없이 `error [CODE]: message`(stderr) 또는 `{"error": {...}}`(`--json`, stdout)로 나옵니다.
@@ -88,5 +96,6 @@ stream-guard doctor [--state-dir DIR]
 - 리다이렉트 스킴·호스트·포트가 바뀌면 인증 헤더를 제거합니다.
 
 ## 문서
-- `docs/PLAN.md`는 v1.2 설계 계약(전체 아키텍처·전이표·테스트 목록)입니다. 이 README는 **현재 구현된 명령·옵션·종료 코드**를 기준으로 합니다. PLAN에만 있고 아직 구현되지 않은 옵션(`--out`, `--text`, `--max-events`, `--config` 등)은 이 표에 없습니다.
+- `docs/PLAN.md`는 v1.2 설계 계약(전체 아키텍처·전이표·테스트 목록)입니다. 이 README는 **현재 구현된 명령·옵션·종료 코드**를 기준으로 합니다. PLAN에만 있고 아직 구현되지 않은 옵션(`--config`, `--connect-timeout`, `--read-timeout`, `--header-timeout`, `--poll-interval`, `--header-cancel-poll`, `--max-total-bytes`, `--max-decoded-bytes`, `--require-sse`, `--no-gzip`, `--insecure`, `--last-event-id`, `--force-resume`)은 이 표에 없습니다.
+- PLAN과 다르게 둔 지점 두 가지: ① `--json`만 주면 PLAN은 `SG-U003`이지만 여기서는 stdout 텍스트를 끄고 JSON만 씁니다(기존 테스트·README 계약). ② `SG-P001`·`SG-P002`·`SG-P005`의 종료 코드는 PLAN §13 표의 3이 아니라 같은 README의 프로토콜 오류 **10**으로 통일했습니다(파서 상한 오류는 모두 한 갈래).
 - CI는 루트 `.github/workflows/ci.yml`의 `TOOLS`에 `stream-guard`로 들어가 `selftest`·`doctor`·테스트를 실행합니다.

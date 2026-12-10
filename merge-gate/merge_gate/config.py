@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 from typing import Any, Mapping
 
-from .globmatch import matches
+from .globmatch import GlobError, matches, translate
 
 
 class ConfigError(ValueError):
@@ -139,6 +139,12 @@ def validate_config(config: Mapping[str, Any]) -> None:
         values = config.get(key, [])
         if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
             problems.append(f"{key}: must be a list of strings")
+            continue
+        for pattern in values:
+            try:
+                translate(pattern)
+            except GlobError as exc:
+                problems.append(f"{key}: {exc}")
     fixtures = config.get("fixture_paths", [])
     if isinstance(fixtures, list):
         for pattern in fixtures:

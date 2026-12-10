@@ -89,6 +89,15 @@ class ValidateCase(unittest.TestCase):
         data["stop_gate"]["checks"] = [{"name": "no-command"}]
         self.assertTrue(any("command" in p for p in validate(data)))
 
+    def test_bad_glob_pattern_is_reported(self):
+        # 매칭 시점이 아니라 로드 시점에 잡아야 훅이 internal-error로 전원 차단되지 않는다.
+        for key, group in (("deny", "paths"), ("allow", "paths"), ("exempt", "read_first")):
+            with self.subTest(key=key):
+                data = build("strict-dev")
+                data[group][key] = ["**/[z-a]/**"]
+                problems = validate(data)
+                self.assertTrue(any(key in p and "글로브" in p for p in problems), problems)
+
     def test_unknown_keys(self):
         self.assertEqual(unknown_keys({"read_first": {"nope": 1}, "zzz": 2}), ["read_first.nope", "zzz"])
 

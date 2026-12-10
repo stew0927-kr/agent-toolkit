@@ -233,7 +233,13 @@ def connect(path: str, *, readonly: bool = False, timeout_ms: int = 5000,
                 con.close()
                 raise
     if check:
-        check_schema(con)
+        try:
+            check_schema(con)
+        except BaseException:
+            # A rejected index must not keep the file open: on Windows the
+            # leaked handle locks the .db/.wal and the next call fails.
+            con.close()
+            raise
     return con
 
 

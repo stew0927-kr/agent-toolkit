@@ -5,7 +5,7 @@ from __future__ import annotations
 import codecs
 from typing import Iterable, Iterator
 
-from .errors import ProtocolError
+from .errors import ProtocolError, TooManyEventsError
 from .models import SSEEvent
 
 DEFAULT_MAX_EVENT_BYTES = 2 * 1024 * 1024  # 2 MiB
@@ -30,10 +30,16 @@ class SSEParser:
         max_event_bytes: int = DEFAULT_MAX_EVENT_BYTES,
         start_index: int = 0,
         last_event_id: str | None = None,
+        max_events: int | None = None,
     ) -> None:
         if max_event_bytes <= 0:
             raise ValueError("max_event_bytes must be > 0")
+        if max_events is not None and int(max_events) < 0:
+            raise ValueError("max_events must be >= 0")
         self.max_event_bytes = int(max_event_bytes)
+        # 0(또는 None)은 무제한(PLAN §9.2). 이 파서 인스턴스가 만든 이벤트 수로 센다.
+        self.max_events: int | None = None if not max_events else int(max_events)
+        self.events_seen: int = 0
         self.next_index = int(start_index)
         self.last_event_id: str | None = last_event_id
         self.saw_done: bool = False
@@ -94,10 +100,17 @@ class SSEParser:
             self.saw_done = True
             self._reset_event()
             return None
+        if self.max_events is not None and self.events_seen >= self.max_events:
+            raise TooManyEventsError(
+                f"이벤트 수 상한({self.max_events})을 초과했습니다",
+                code="SG-P005",
+                detail={"max_events": self.max_events},
+            )
         ev_name = self._event_name or "message"
         raw_sz = self._event_raw_bytes
         idx = self.next_index
         self.next_index += 1
+        self.events_seen += 1
         ev = SSEEvent(
             index=idx,
             event=ev_name,

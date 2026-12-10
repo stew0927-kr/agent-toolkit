@@ -119,6 +119,7 @@ agent-hooks 1.0.0  profile=strict-dev  target=/home/me/work/my-project
 - `sh -c` 안의 명령은 재귀 검사하지만, 스크립트 파일(`bash deploy.sh`)의 내용은 보지 않습니다.
 - 훅 명령은 `${CLAUDE_PROJECT_DIR}` 셸 확장에 의존합니다. Claude Code가 Windows에서 이 변수를 어떤 셸로 확장하는지는 저장소에서 실측하지 못했고(`docs/WINDOWS.md` 범위 밖), `doctor`는 문자열 존재만 확인합니다.
 - 설정 파일의 보안 키 약화는 **경고**이지 차단이 아닙니다. 저장소가 커밋한 설정을 무조건 거부하면 정상 프로젝트 설정도 막히기 때문입니다. 신뢰할 수 없는 저장소를 clone한 뒤 `install`하는 경우에는 `--force` 없이 기존 설정을 유지합니다.
+- `paths.allow`·`paths.deny`·`read_first.exempt`의 글로브는 **설정을 읽는 시점에** 검증합니다. 쓸 수 없는 문자 클래스(`[z-a]`, `[!]`)가 있으면 설정 오류로 보고하고 기본 프로필(strict-dev)로 동작합니다 — 예전에는 그 패턴이 매칭 중 `re.error`를 내 모든 편집이 `internal-error`로 차단됐습니다. `[`는 클래스 안에서 리터럴이고(`[[]` → `[`), 정규식 집합 연산(`[a&&b]` 등)은 글로브 문법이 아니므로 설정 오류로 보고합니다. POSIX 클래스(`[[:alpha:]]`)는 지원하지 않습니다.
 
 ## 개발
 

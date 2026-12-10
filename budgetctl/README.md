@@ -45,7 +45,7 @@ PYTHONPATH=. python -m unittest discover -s tests -v
 | `kill [--scope KEY] [--reason R]` / `unkill [--scope KEY]` | 킬 스위치 켜기/끄기. `gate`는 `global`, `job:<job>`, `model:<model>`, `session:<session>` 키를 검사. |
 | `drift [--job J] [--model M]` | 정산된 예약의 실측/추정 비율 p50·p90. 아직 실측으로 교체되지 않은 만료 추정 행은 표본에서 제외. |
 | `selftest` | 내장 3개 시나리오. 실패 시 exit 7. |
-| `version` | 버전 출력. |
+| `version` | 버전 출력. `--version` 플래그도 같은 값을 냅니다. |
 
 `limit` 세부:
 

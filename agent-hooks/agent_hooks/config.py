@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from .errors import ConfigError
+from .globs import pattern_error
 
 CONFIG_VERSION = 1
 CONFIG_NAME = "agent-hooks.json"
@@ -198,6 +199,25 @@ def validate(data: dict[str, Any]) -> list[str]:
     paths = data.get("paths")
     if not isinstance(paths, dict) or not all(isinstance(paths.get(k), list) for k in ("allow", "deny")):
         problems.append("paths.allow / paths.deny는 문자열 목록이어야 합니다.")
+    # 글로브 패턴은 매칭 시점이 아니라 설정 로드 시점에 검증한다. 잘못된 패턴이
+    # 훅 실행 중에 터지면 모든 편집이 internal-error로 막히고 원인도 보이지 않는다.
+    for group, key in (
+        (paths, "allow"),
+        (paths, "deny"),
+        (data.get("read_first"), "exempt"),
+    ):
+        if not isinstance(group, dict):
+            continue
+        values = group.get(key)
+        if not isinstance(values, list):
+            continue
+        for pattern in values:
+            if not isinstance(pattern, str):
+                problems.append(f"{key}의 패턴이 문자열이 아닙니다: {pattern!r}")
+                continue
+            reason = pattern_error(pattern)
+            if reason is not None:
+                problems.append(f"{key}의 글로브 패턴이 올바르지 않습니다: {pattern!r} ({reason})")
     bash = data.get("bash")
     if not isinstance(bash, dict):
         problems.append("bash는 객체여야 합니다.")

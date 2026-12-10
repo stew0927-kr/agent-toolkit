@@ -59,6 +59,14 @@ class _Parser(argparse.ArgumentParser):
         raise UsageError(message, code="SG-U001", hint=self.format_usage().strip())
 
 
+class _ExplicitText(argparse.Action):
+    """`--text`를 명시했는지만 따로 기록한다(기본값으로 켜진 텍스트와 구분, M-20)."""
+
+    def __call__(self, parser, namespace, values, option_string=None):  # type: ignore[override]
+        setattr(namespace, "no_text", False)
+        setattr(namespace, "text_explicit", True)
+
+
 def configure_stdio() -> None:
     """stdin/stdout/stderr를 모두 UTF-8로 재설정한다(SG-04, Windows cp949/cp1252 대비)."""
     for name in ("stdin", "stdout", "stderr"):
@@ -186,6 +194,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_fetch.add_argument("--require-done", action="store_true", default=False)
     p_fetch.add_argument("--events", action="store_true", default=False, help="이벤트를 NDJSON으로 출력")
     p_fetch.add_argument("--no-text", action="store_true", default=False, help="stdout 텍스트 억제")
+    p_fetch.add_argument(
+        "--text",
+        nargs=0,
+        action=_ExplicitText,
+        default=argparse.SUPPRESS,
+        help="stdout에 텍스트 출력(기본). --events와 함께 명시하면 SG-U003",
+    )
+    p_fetch.set_defaults(text_explicit=False)
+    p_fetch.add_argument("--data-join", default="", help="텍스트 출력에서 이벤트 사이 구분자")
+    p_fetch.add_argument("--out", dest="out_path", default=None, help="텍스트를 파일로(원자적 교체)")
+    p_fetch.add_argument("--max-events", type=int, default=0, help="이벤트 수 상한 (0=무제한)")
     p_fetch.add_argument("--text-path", default=None, help="JSON data에서 추출할 경로 (예: delta.text)")
 
     p_parse = sub.add_parser("parse", help="stdin 또는 파일에서 SSE 바이트 파싱")
@@ -312,6 +331,22 @@ def _validate_fetch_args(args: argparse.Namespace) -> None:
         raise UsageError("--resume에는 --run-id가 필요합니다", code="SG-U003")
     if args.run_id and args.no_save_partial:
         raise UsageError("--run-id는 --no-save-partial과 함께 쓸 수 없습니다", code="SG-U003")
+    if args.data is not None and args.data_file is not None:
+        raise UsageError("--data와 --data-file은 함께 쓸 수 없습니다", code="SG-U003")
+    if args.events and getattr(args, "text_explicit", False):
+        raise UsageError(
+            "--events는 stdout에 NDJSON을 쓰고 텍스트를 끕니다. --text를 빼세요"
+            "(텍스트가 필요하면 --out PATH)",
+            code="SG-U003",
+        )
+    if args.text_path and args.events:
+        raise UsageError("--text-path는 --events와 함께 쓸 수 없습니다", code="SG-U003")
+    if args.text_path and args.no_text:
+        raise UsageError("--text-path는 텍스트 출력을 끌 수 없습니다", code="SG-U003")
+    if args.max_events < 0:
+        raise UsageError(f"--max-events는 0 이상이어야 합니다: {args.max_events}", code="SG-U004")
+    if args.out_path is not None and not args.out_path.strip():
+        raise UsageError("--out에는 파일 경로가 필요합니다", code="SG-U003")
     timeout = args.timeout
     if timeout is None or not math.isfinite(timeout) or timeout <= 0:
         raise UsageError(f"--timeout은 0보다 큰 유한한 초여야 합니다: {timeout!r}", code="SG-U004")
@@ -356,35 +391,75 @@ def _install_signal_handlers(token: CancelToken) -> list[tuple[int, Any]]:
     return installed
 
 
+def _write_out_file(path: Path, text: str) -> None:
+    """텍스트를 `.<name>.sg-tmp`에 쓰고 `os.replace`로 원자적 교체(T-9)."""
+    parent = path.parent if str(path.parent) else Path(".")
+    tmp = parent / ("." + path.name + ".sg-tmp")
+    try:
+        parent.mkdir(parents=True, exist_ok=True)
+        with open(tmp, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except OSError as exc:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise StoreError(f"--out 파일을 쓸 수 없습니다: {path} ({exc})", code="SG-S001") from exc
+
+
 def _cmd_fetch(args: argparse.Namespace, json_mode: bool) -> int:
     _validate_fetch_args(args)
     hdrs = _parse_headers(args.header)
     body = _read_body(args)
     state_dir = Path(args.state_dir) if args.state_dir else None
+    out_path = Path(args.out_path) if args.out_path else None
 
     token = CancelToken()
     client = StreamClient(socket_timeout=args.timeout, state_dir=state_dir)
-    stdout_text = not (args.no_text or args.events or json_mode)
+    # M-20: `--out`·`--events`·`--json`이 stdout을 차지하면 텍스트는 stdout으로 나가지 않는다.
+    stdout_text = not (args.no_text or args.events or json_mode or out_path)
     matched_text_paths = 0
     missed_text_paths = 0
     broken_pipe = False
+    pieces: list[str] = []
+    wrote_text = False
 
     def _lookup(ev: SSEEvent) -> tuple[str | None, bool]:
         if not args.text_path:
             return ev.data, True
         return _extract_by_path(ev.data, args.text_path)
 
+    def _emit_text(txt: str) -> None:
+        nonlocal wrote_text
+        joiner = args.data_join or ""
+        if joiner and wrote_text:
+            pieces.append(joiner)
+            if stdout_text:
+                print(joiner, end="", flush=True)
+        wrote_text = True
+        pieces.append(txt)
+        if stdout_text:
+            print(txt, end="", flush=True)
+
     def _on_ev(ev: SSEEvent) -> None:
         nonlocal broken_pipe
-        if not (args.events or stdout_text):
+        if not (args.events or stdout_text or out_path):
             return
         try:
             if args.events:
                 print(json.dumps(ev.to_dict(), ensure_ascii=False), flush=True)
+                # M-20: NDJSON이 stdout을 차지해도 --out 파일에는 텍스트를 모은다.
+                if out_path is not None:
+                    txt, _ok = _lookup(ev)
+                    if txt:
+                        _emit_text(txt)
             else:
                 txt, _ok = _lookup(ev)
                 if txt:
-                    print(txt, end="", flush=True)
+                    _emit_text(txt)
         except BrokenPipeError:
             # | head 처럼 소비자가 먼저 닫았다: 도착분 저장을 위해 취소로 접는다.
             broken_pipe = True
@@ -416,6 +491,7 @@ def _cmd_fetch(args: argparse.Namespace, json_mode: bool) -> int:
             save_partial=not args.no_save_partial,
             resumed=args.resume,
             catch_keyboard=True,
+            max_events=args.max_events or None,
             on_event=_on_ev,
             text_extractor=_extract,
         )
@@ -427,8 +503,19 @@ def _cmd_fetch(args: argparse.Namespace, json_mode: bool) -> int:
                 pass
 
     if broken_pipe:
+        if out_path is not None:
+            _write_out_file(out_path, "".join(pieces))
         _silence_stdout()
         return EXIT_SIGINT
+
+    if out_path is not None:
+        _write_out_file(out_path, "".join(pieces))
+        if not json_mode:
+            summary = (
+                f"stream-guard: events {res.events} · text {len(''.join(pieces))} chars → {out_path}\n"
+            )
+            # `--events`의 stdout은 NDJSON 계약이므로 요약 한 줄은 stderr로 보낸다.
+            _safe_write(sys.stderr if args.events else sys.stdout, summary)
 
     if args.text_path and matched_text_paths == 0 and res.events > 0:
         msg = f"SG-J004: --text-path {args.text_path!r} 전량 미스 ({missed_text_paths}건)"
@@ -445,6 +532,8 @@ def _cmd_fetch(args: argparse.Namespace, json_mode: bool) -> int:
         except BrokenPipeError:
             _silence_stdout()
             return EXIT_SIGINT
+    else:
+        _report_result_error(res)
     return exit_code_for_result(res, allow_partial=args.allow_partial)
 
 
@@ -485,6 +574,21 @@ def _cmd_partial_json(args: argparse.Namespace, json_mode: bool) -> int:
     res = pj.finish()
     print(json.dumps(res.to_dict(), ensure_ascii=False))
     return EXIT_OK if res.is_complete else EXIT_PARTIAL_JSON
+
+
+def _report_result_error(res: StreamResult) -> None:
+    """결과로 접힌 실패를 stderr에 한 줄로 남긴다(취소는 조용히, SG-C).
+
+    종료 코드만 남기고 아무 말도 하지 않으면 `--max-events`·프로토콜·전송
+    실패를 현장에서 구분할 수 없다. SIGINT/파이프 절단(exit 4·130)은 기존
+    계약대로 아무것도 출력하지 않는다.
+    """
+    error = res.error or {}
+    code = str(error.get("code") or "")
+    if not code or code.startswith("SG-C") or res.complete:
+        return
+    message = str(error.get("message") or "스트림이 완료되지 않았습니다")
+    _safe_write(sys.stderr, f"error [{code}]: {message}\n")
 
 
 def _dispatch(args: argparse.Namespace, json_mode: bool) -> int:

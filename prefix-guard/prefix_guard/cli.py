@@ -595,7 +595,8 @@ def run_analysis(ns: argparse.Namespace, *,
     rules_file = getattr(ns, "rules_file", None)
     if rules_file:
         try:
-            rules_sha = hash_stream(open(rules_file, "rb"))[0]
+            with open(rules_file, "rb") as fh:
+                rules_sha = hash_stream(fh)[0]
         except OSError:
             raise UsageError("--rules-file을 읽을 수 없습니다: %s" % rules_file, code="PG-U006")
     prices_label = "default" if getattr(ns, "prices", None) is None \

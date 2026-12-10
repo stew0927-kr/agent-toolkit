@@ -73,6 +73,12 @@ class ProtocolError(StreamGuardError):
     exit_code = EXIT_PROTOCOL
 
 
+class TooManyEventsError(ProtocolError):
+    """이벤트 수 상한(`max_events`) 초과. 프로토콜 오류로 접는다(SG-P005)."""
+
+    default_code = "SG-P005"
+
+
 class PartialJSONError(StreamGuardError):
     default_code = "SG-J001"
     exit_code = EXIT_PARTIAL_JSON

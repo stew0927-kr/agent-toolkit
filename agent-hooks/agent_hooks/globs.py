@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import re
+import warnings
 from functools import lru_cache
 
 _WIN_DRIVE = re.compile(r"^([A-Za-z]):(/.*)?$")
@@ -94,8 +95,74 @@ def _expand_braces(pattern: str) -> list[str]:
     return out
 
 
-def _translate(pattern: str) -> str:
-    """glob 한 개를 정규식 문자열로."""
+def _class_regex(body: str) -> str | None:
+    """`[...]` 내용을 정규식 클래스로. 정규식 클래스가 아니면 None.
+
+    `[!]`·`[z-a]`처럼 사람이 잘못 쓴 클래스가 `re.error`로 훅을 죽이지 않도록
+    호출자가 리터럴로 되돌릴 수 있게 None을 돌려준다.
+
+    글로브에서 `[`는 클래스 안에서 리터럴 브래킷이다(`[[]` → `[`). 그대로
+    정규식에 넣으면 중첩 집합으로 해석돼 Python이 매번
+    `FutureWarning: Possible nested set`을 내고(추후 오류 예정), 훅 stderr에
+    그 경고가 그대로 흐른다. 이스케이프해서 뜻대로 매칭한다.
+    """
+    if body.startswith("!"):
+        body = "^" + body[1:]
+    candidate = "[" + body.replace("\\", "\\\\").replace("[", "\\[") + "]"
+    try:
+        with warnings.catch_warnings():
+            # `[a&&b]` 같은 집합 연산 표기는 글로브 문법이 아니다. re가 내는
+            # FutureWarning을 오류로 승격해 "쓸 수 없는 클래스"로 돌려준다.
+            warnings.simplefilter("error", FutureWarning)
+            re.compile(candidate)
+    except (re.error, FutureWarning):
+        return None
+    return candidate
+
+
+def pattern_error(pattern: str) -> str | None:
+    """글로브 패턴이 쓸 수 있는 형태인지 검사한다. 문제가 없으면 None.
+
+    설정 검증(`config.validate`)이 이 함수로 잘못된 패턴을 미리 잡아
+    훅 실행 중이 아니라 설정 로드 시점에 경고한다.
+    """
+    text = str(pattern).strip().replace("\\", "/")
+    i = 0
+    while True:
+        start = text.find("[", i)
+        if start == -1:
+            return None
+        end = text.find("]", start + 1)
+        if end == -1:
+            return None
+        if _class_regex(text[start + 1 : end]) is None:
+            return f"잘못된 문자 클래스: {text[start : end + 1]}"
+        i = end + 1
+
+
+#: '임의 길이 문자열' 토큰. 바로 옆에 붙으면 하나로 접을 수 있다(같은 언어).
+_ANY_TOKENS = frozenset({".*", "(?:.*/)?", "[^/]*"})
+
+
+def _append_any(out: list[str], token: str) -> None:
+    """임의 길이 토큰을 붙이되, 바로 앞이 같은 종류면 접는다.
+
+    `**/**/x` 는 `**/x` 와 같은 언어다. 접지 않으면 `(?:.*/)?` 가 겹쳐
+    경로 길이에 대해 매칭 시간이 지수적으로 늘어난다(백트래킹 폭발).
+    `.*` 가 섞이면 어떤 조합이든 결과는 `.*` 하나와 같다.
+    """
+    prev = out[-1] if out and out[-1] in _ANY_TOKENS else None
+    if prev is not None and token in _ANY_TOKENS:
+        if prev == ".*" or token == ".*":
+            out[-1] = ".*"
+            return
+        if prev == token:
+            return
+    out.append(token)
+
+
+def _translate(pattern: str) -> list[str]:
+    """glob 한 개를 정규식 토큰 목록으로."""
     out: list[str] = []
     i = 0
     n = len(pattern)
@@ -103,14 +170,14 @@ def _translate(pattern: str) -> str:
         ch = pattern[i]
         if ch == "*":
             if pattern[i : i + 3] == "**/":
-                out.append("(?:.*/)?")
+                _append_any(out, "(?:.*/)?")
                 i += 3
                 continue
             if pattern[i : i + 2] == "**":
-                out.append(".*")
+                _append_any(out, ".*")
                 i += 2
                 continue
-            out.append("[^/]*")
+            _append_any(out, "[^/]*")
             i += 1
             continue
         if ch == "?":
@@ -123,10 +190,9 @@ def _translate(pattern: str) -> str:
                 out.append(r"\[")
                 i += 1
                 continue
-            body = pattern[i + 1 : end]
-            if body.startswith("!"):
-                body = "^" + body[1:]
-            out.append("[" + body.replace("\\", "\\\\") + "]")
+            cls = _class_regex(pattern[i + 1 : end])
+            # 쓸 수 없는 클래스는 리터럴로 되돌린다 — 매칭 중에는 절대 예외를 내지 않는다.
+            out.append(cls if cls is not None else re.escape(pattern[i : end + 1]))
             i = end + 1
             continue
         if ch == "\\":
@@ -139,15 +205,19 @@ def _translate(pattern: str) -> str:
             continue
         out.append(re.escape(ch))
         i += 1
-    return "".join(out)
+    return out
 
 
 @lru_cache(maxsize=2048)
 def _regex_for(pattern: str, anchor: bool) -> re.Pattern[str]:
-    body = _translate(pattern)
+    tokens: list[str] = []
     if not anchor:
-        body = r"(?:.*/)?" + body
-    return re.compile("^" + body + "$")
+        # `/`로 시작하지 않는 패턴은 경로 어디에서든 매칭된다. 본문이 `**`로
+        # 시작하면 이 접두 토큰은 `_append_any`가 접어 준다(의미 동일).
+        tokens.append(r"(?:.*/)?")
+    for token in _translate(pattern):
+        _append_any(tokens, token)
+    return re.compile("^" + "".join(tokens) + "$")
 
 
 def match_glob(pattern: str, path: str, casefold: bool = False) -> bool:

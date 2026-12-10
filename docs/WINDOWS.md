@@ -47,6 +47,27 @@
   `SQLITE_BUSY`로 죽은 것. `busy_timeout`을 먼저 걸고, 이미 WAL이면 통과, 아니면
   timeout 안에서 재시도하도록 `SqliteStore._enable_wal`로 분리했다.
 
+## 2026-12-11 전수 점검에서 고친 것
+
+이번에는 CI 실패가 아니라 코드를 읽으며 찾은 Windows 관련 결함이다. Linux 3.12에서
+모든 테스트·selftest·doctor가 초록인 상태에서도 아래 두 가지는 Windows에서만
+드러난다.
+
+| 도구 | 결함 | 수정 |
+| --- | --- | --- |
+| `py-codegraph` | `connect(path, check=True)`에서 `check_schema`가 거절하면 연결을 닫지 않고 예외를 올렸다(`db.py`). Python은 결국 GC로 닫지만, Windows에서는 그 사이 `.db`·`-wal` 핸들이 남아 다음 열기가 `PermissionError`(sharing violation)가 될 수 있다. | `check_schema` 실패 시 `con.close()` 후 재전달. 회귀 테스트 `test_rejected_schema_closes_the_connection`(연결이 실제로 닫혔는지 `ProgrammingError`로 확인). |
+| `run-journal` | `bin/run-journal.cmd`가 POSIX 런처와 달리 `PYTHONPATH`를 잡지 않아, 설치하지 않은 체크아웃에서 `bin\run-journal.cmd`를 부르면 `No module named run_journal`로 죽었다. | `.cmd`가 `%~dp0..`를 `PYTHONPATH`에 넣는다(다른 도구 런처와 같은 모양). |
+| `py-codegraph` | `bin/py-codegraph.cmd`가 `py -3` 실행이 **0이 아닌 종료 코드**를 내면 같은 명령을 `python`으로 한 번 더 실행했다. 사용법 오류·인덱스 없음 같은 정상적인 실패에서 `init`이 두 번 돌거나 부작용이 두 번 날 수 있다. | 인터프리터 선택을 `where py`로 먼저 정하고 명령은 한 번만 실행, `exit /b %ERRORLEVEL%`. |
+| `budgetctl`, `stream-guard` | `bin/` 런처가 아예 없어 루트 README의 "각 폴더에 `bin/`(POSIX·Windows 래퍼)" 계약과 어긋났다. | `bin/<도구>`(sh) + `bin/<도구>.cmd` 추가, POSIX에서 실행 확인. |
+
+줄바꿈은 그대로 `.gitattributes` 계약(`* text=auto eol=lf`, `*.bat`/`*.cmd` CRLF)을 따른다.
+새로 만든 `.cmd`도 커밋 시 Git이 CRLF로 내보낸다.
+
+런처 네 개(`py-codegraph`·`run-journal`·`budgetctl`·`stream-guard`)는 같은 모양이다:
+`PYTHONPATH`를 먼저 잡고, 인터프리터를 골라 변수에 넣은 다음, `%PY% -m <모듈> %*`를
+**괄호 블록 밖에서** 한 번만 부른다. `if (...)` 안에 `%*`를 넣으면 인자에 `)`나 `&`가
+들어오는 순간 cmd 파서가 문장을 잘못 끊는다(예: `--paths "src/(old)/a.py"`).
+
 ## 손대지 않은 것
 
 - 기능을 끄거나 테스트를 지워서 통과시키지 않았다. skip은 OS가 표현할 수 없는 경우

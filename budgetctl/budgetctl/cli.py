@@ -13,6 +13,7 @@ import sys
 import tempfile
 from typing import Any, Sequence
 
+from . import __version__
 from .errors import (
     EXIT_DENIED,
     EXIT_INTEGRITY,
@@ -59,6 +60,7 @@ def _add_global_options(parser: argparse.ArgumentParser, *, suppress: bool) -> N
 
 def build_parser() -> argparse.ArgumentParser:
     root = _ArgumentParser(prog="budgetctl", description="AI budget ledger & gate")
+    root.add_argument("--version", action="version", version="budgetctl %s" % __version__)
     _add_global_options(root, suppress=False)
     sub = root.add_subparsers(dest="command", required=True, parser_class=_ArgumentParser)
 
@@ -213,8 +215,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         if args.command == "version":
-            out = {"version": "0.1.0"}
-            print(json.dumps(out) if args.json else "budgetctl 0.1.0")
+            out = {"version": __version__}
+            print(json.dumps(out) if args.json else f"budgetctl {__version__}")
             return EXIT_OK
 
         if args.command == "selftest":

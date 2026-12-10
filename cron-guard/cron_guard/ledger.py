@@ -229,6 +229,8 @@ class Ledger:
                 parent.mkdir(parents=True, exist_ok=True)
             elif not parent.exists():
                 raise ConfigError(f"DB 디렉터리가 없습니다: {parent}")
+            if Path(self.path).expanduser().is_dir():
+                raise ConfigError(f"DB 경로가 디렉터리입니다: {self.path}")
         self.initialize()
 
     # ------------------------------------------------------------------ 연결

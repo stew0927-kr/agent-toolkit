@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -364,6 +365,23 @@ class DoctorTests(unittest.TestCase):
             self.assertEqual(main(["--db", db, "doctor"]), EXIT_INTEGRITY)
             self.assertEqual(main(["--db", db, "init"]), EXIT_OK)
             self.assertEqual(main(["--db", db, "doctor"]), EXIT_OK)
+
+    def test_version_flag_and_subcommand_agree(self) -> None:
+        # 다른 12개 도구처럼 `--version`을 받는다(argparse가 SystemExit(0)으로 끝난다).
+        import contextlib
+        import io
+
+        from budgetctl import __version__
+
+        for argv in (["--version"], ["version"]):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                try:
+                    code = main(argv)
+                except SystemExit as exc:      # --version
+                    code = exc.code
+            self.assertEqual(EXIT_OK, code)
+            self.assertIn(__version__, buf.getvalue())
 
 
 class LimitUpdateTests(unittest.TestCase):
@@ -724,6 +742,30 @@ class CLIContractTests(unittest.TestCase):
                 main(["gate", "--db", db, "--job", "c1", "--model", "test-model-a", "--est-usd", "0.40"]),
                 EXIT_DENIED,
             )
+
+
+class LauncherTests(unittest.TestCase):
+    """bin/ 런처: POSIX에서 실행되고, .cmd는 CRLF만 쓴다(cmd 파서가 LF에서 깨진다)."""
+
+    ROOT = Path(__file__).resolve().parent.parent
+
+    def test_posix_launcher_is_executable_and_runs(self) -> None:
+        sh = self.ROOT / "bin" / "budgetctl"
+        self.assertTrue(sh.is_file())
+        if os.name != "posix":
+            self.skipTest("POSIX 실행 권한은 POSIX에서만 검사합니다")
+        self.assertTrue(os.access(sh, os.X_OK), "bin/budgetctl에 실행 권한이 없다")
+        out = subprocess.run([str(sh), "--version"], capture_output=True, text=True, timeout=60)
+        self.assertEqual(0, out.returncode, out.stderr)
+        self.assertIn("budgetctl", out.stdout)
+
+    def test_windows_launcher_uses_crlf_only(self) -> None:
+        raw = (self.ROOT / "bin" / "budgetctl.cmd").read_bytes()
+        self.assertIn(b"\r\n", raw)
+        self.assertNotIn(b"\n", raw.replace(b"\r\n", b""))
+        text = raw.decode("utf-8")
+        invocations = [line.strip() for line in text.splitlines() if "-m budgetctl" in line]
+        self.assertEqual(["%PY% -m budgetctl %*"], invocations)
 
 
 if __name__ == "__main__":

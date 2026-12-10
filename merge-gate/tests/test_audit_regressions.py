@@ -40,6 +40,23 @@ class FixtureWildcardTests(unittest.TestCase):
                 with self.assertRaises(ConfigError):
                     load_config(overrides={"fixture_paths": [pattern]})
 
+    def test_invalid_glob_pattern_is_a_config_error(self):
+        # A character-class typo used to escape as re.error (traceback, no exit
+        # code contract); it is now a ConfigError -> exit 2 with the pattern named.
+        for key in ("allow_paths", "deny_paths", "fixture_paths"):
+            with self.subTest(key=key):
+                with self.assertRaises(ConfigError) as caught:
+                    load_config(overrides={key: ["src/[z-a]/**"]})
+                self.assertIn(key, str(caught.exception))
+
+    def test_invalid_glob_in_config_file_is_a_config_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "merge-gate.json"
+            path.write_text(json.dumps({"version": 1, "deny_paths": ["secrets/[9-1]"]}),
+                            encoding="utf-8")
+            with self.assertRaises(ConfigError):
+                load_config(path)
+
     def test_named_fixture_directory_allowed(self):
         cfg = load_config(overrides={"fixture_paths": ["evals/cases/**"]})
         self.assertEqual(cfg["fixture_paths"], ["evals/cases/**"])

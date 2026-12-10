@@ -13,6 +13,7 @@ py-codegraph affected pkg/core.py  # 이 파일을 고치면 영향받는 파일
 py-codegraph affected pkg/core.py --strict   # 잘림·해석 한계면 exit 1 ("영향 없음" 오독 방지)
 py-codegraph status --strict       # 신선도·고아·순환 — 문제 있으면 exit 1 (내용 해시 비교)
 py-codegraph mcp-serve             # stdio MCP: codegraph_explore/cycles/affected
+py-codegraph --version             # 버전 출력
 ```
 
 - 계약 문서: [`docs/PLAN.md`](docs/PLAN.md) — 스키마·해석 규칙·CLI/MCP 규격·실패 코드·테스트 목록의 정본.

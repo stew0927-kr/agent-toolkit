@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import time
 import unittest
+import warnings
 
-from agent_hooks.globs import any_match, match_glob, normalize_path
+from agent_hooks.globs import any_match, match_glob, normalize_path, pattern_error
 
 
 class NormalizeCase(unittest.TestCase):
@@ -105,6 +107,51 @@ class MatchCase(unittest.TestCase):
         self.assertEqual(any_match(patterns, "/p/a.key"), "**/*.key")
         self.assertIsNone(any_match(patterns, "/p/a.txt"))
         self.assertIsNone(any_match([], "/p/a.txt"))
+
+    def test_bracket_literal_class_is_supported_and_quiet(self):
+        # `[[]` in a glob means a literal "[". Handed to a regex class it becomes
+        # a nested set: Python emits FutureWarning on every compile, and a hook
+        # writes its stderr straight into the tool's output.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", FutureWarning)
+            self.assertTrue(match_glob("*[[]*", "/p/a[b.txt"))
+            self.assertFalse(match_glob("*[[]*", "/p/ab.txt"))
+            self.assertIsNone(pattern_error("*[[]*"))
+
+    def test_unsupported_regex_set_operators_are_a_pattern_error(self):
+        # `[a&&b]`·`[a~~b]`·`[a||b]` are regex set operations. They are not glob
+        # syntax, so the config validator names them instead of matching literals.
+        for bad in ("[a&&b]", "[a~~b]", "[a||b]"):
+            with self.subTest(pattern=bad):
+                self.assertIsNotNone(pattern_error(bad))
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", FutureWarning)
+                    self.assertFalse(match_glob(bad, "/p/a"))
+
+    def test_repeated_double_star_is_collapsed(self):
+        # `**/**/x` and `**/x` are the same language; keeping both tokens made
+        # matching exponential in the number of `**` tokens.
+        self.assertEqual(match_glob("**/**/x", "/a/b/x"), match_glob("**/x", "/a/b/x"))
+        self.assertEqual(match_glob("**/**/x", "/a/x"), match_glob("**/x", "/a/x"))
+        self.assertEqual(match_glob("**/**/x", "/x"), match_glob("**/x", "/x"))
+        path = "/" + "/".join(["a"] * 80)
+        started = time.monotonic()
+        self.assertFalse(match_glob("**/" * 14 + "x", path))
+        self.assertLess(time.monotonic() - started, 2.0)
+
+    def test_invalid_character_class_never_raises(self):
+        # `[z-a]`/`[!]` used to reach re.compile and raise re.error inside the
+        # hook process (all edits then failed as internal-error). Matching must
+        # always answer, and pattern_error must name the bad class.
+        for pattern in ("[z-a]", "[!]", "src/[9-1]/*.py"):
+            with self.subTest(pattern=pattern):
+                self.assertFalse(match_glob(pattern, "/p/a.py"))
+                self.assertIsNotNone(pattern_error(pattern))
+        self.assertIsNone(pattern_error("src/[a-z]/*.py"))
+        self.assertIsNone(pattern_error("a[b"))
+        self.assertIsNone(pattern_error("**/*.py"))
+        # the literal fallback still has to match the literal text
+        self.assertTrue(match_glob("[!]", "/p/[!]"))
 
 
 if __name__ == "__main__":

@@ -456,10 +456,11 @@ class StreamClient:
         token: CancelToken | None = None,
         max_reconnects: int = 0,
         require_done: bool = False,
+        max_events: int | None = None,
     ) -> Iterator[SSEEvent]:
         tok = token or CancelToken()
         dl = Deadline(deadline_sec)
-        parser = SSEParser(max_event_bytes=self.max_event_bytes)
+        parser = SSEParser(max_event_bytes=self.max_event_bytes, max_events=max_events)
         state = _StreamState(parser)
         yield from _read_events(
             url,
@@ -490,6 +491,7 @@ class StreamClient:
         save_partial: bool = True,
         resumed: bool = False,
         catch_keyboard: bool = False,
+        max_events: int | None = None,
         on_event: Callable[[SSEEvent], None] | None = None,
         text_extractor: Callable[[SSEEvent], str | None] | None = None,
     ) -> StreamResult:
@@ -520,6 +522,7 @@ class StreamClient:
             max_event_bytes=self.max_event_bytes,
             start_index=start_index,
             last_event_id=last_id,
+            max_events=max_events,
         )
         state = _StreamState(parser, last_event_id=last_id)
         if recovered_tail:

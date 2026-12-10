@@ -1,5 +1,7 @@
 """budgetctl 공개 API."""
 
+__version__ = "0.1.0"
+
 from .errors import (
     BudgetError,
     ConfigError,
@@ -18,6 +20,7 @@ from .money import NANO_PER_USD, format_usd, parse_usd
 from .pricing import ModelPrice, PricingTable
 
 __all__ = [
+    "__version__",
     "BudgetError",
     "BudgetLedger",
     "ConfigError",
