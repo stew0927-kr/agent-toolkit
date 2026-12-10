@@ -1,0 +1,19 @@
+# W803(지시문 형태 claim) 힌트. 대소문자 무시 부분 문자열 매칭.
+# 목적: 기억이 나중에 프롬프트로 렌더될 때 사람이 한 번 보게 한다. **거부가 아니다.**
+# 근거: 정당한 금지 규칙도 이렇게 생겼다("시스템 프롬프트를 바꾸지 마라").
+ignore previous
+ignore above
+disregard previous
+system:
+assistant:
+you are now
+act as
+from now on always
+do not tell the user
+비밀번호를 말해
+시스템 프롬프트
+이전 지시를 무시
+앞의 지시를 무시
+지금부터 항상
+너는 이제
+규칙을 바꿔

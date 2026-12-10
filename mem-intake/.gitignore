@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.mem-intake/
+*.db
+*.db-wal
+*.db-shm
+reports/
+.coverage
+.pytest_cache/

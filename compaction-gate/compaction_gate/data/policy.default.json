@@ -1,0 +1,140 @@
+{
+  "policy_version": 1,
+  "name": "default",
+  "slots": {
+    "required": ["GOAL", "CONSTRAINTS", "PROGRESS", "DECISIONS", "OPEN", "NEXT"],
+    "required_non_empty": ["GOAL", "NEXT"],
+    "strict_order": true,
+    "allow_alias_headings": true,
+    "max_lines_per_slot": 40
+  },
+  "limits": {
+    "max_source_bytes": 4194304,
+    "max_summary_bytes": 524288,
+    "max_line_chars": 4000,
+    "max_summary_lines": 2000,
+    "max_terms_per_kind": 5000,
+    "max_findings": 500,
+    "max_quote_chars": 400,
+    "max_protect_regex_chars": 200,
+    "regex_budget_ms": 2000,
+    "max_preview_chars": 160,
+    "max_pairs": 10000,
+    "max_prohibitions": 200,
+    "max_prohibition_sentence_chars": 400,
+    "max_core_tokens": 8,
+    "max_similarity_chars": 20000,
+    "max_ngram_chars": 2097152,
+    "chain_verify_tail": 200,
+    "max_history_last": 1000
+  },
+  "terms": {
+    "kinds": ["money", "number", "date", "path", "url", "command", "id"],
+    "reference_year": null,
+    "include_bare_numbers": true,
+    "min_number_digits": 1,
+    "path_extensions": [
+      ".py", ".md", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".db",
+      ".sql", ".txt", ".log", ".csv", ".tsv", ".sh", ".cmd", ".bat", ".ps1",
+      ".hwp", ".hwpx", ".pdf", ".xlsx", ".docx", ".html", ".js", ".ts"
+    ],
+    "commands": [
+      "git", "gh", "python", "python3", "py", "pip", "pip3", "pytest", "unittest",
+      "npm", "npx", "pnpm", "yarn", "node", "deno", "bun", "cargo", "rustc",
+      "go", "make", "cmake", "docker", "docker-compose", "kubectl", "curl", "wget",
+      "ssh", "scp", "rsync", "bash", "sh", "zsh", "pwsh", "powershell",
+      "cd", "ls", "cp", "mv", "rm", "mkdir", "chmod", "chown", "systemctl"
+    ]
+  },
+  "evidence": {
+    "min_quote_chars": 4,
+    "ngram_n": 5,
+    "min_ngram_coverage": 0.34,
+    "min_word_coverage": 0.55,
+    "min_syllable_coverage": 0.5,
+    "ngram_kinds": ["char", "syll", "word"],
+    "term_min_coverage": 0.15,
+    "min_identifiers": 2,
+    "unevidenced_warn_ratio": 0.10,
+    "unevidenced_block_ratio": 0.25,
+    "slots_exempt_ngram": ["NEXT"],
+    "goal_scan_chars": 2000,
+    "goal_min_overlap": 0.12,
+    "goal_min_tokens": 5,
+    "min_content_tokens": 3,
+    "conflict_min_shared": 2,
+    "next_goal_similarity": 0.9
+  },
+  "loss": {
+    "protect_tail_chars": 8000,
+    "protect_tail_ratio": 0.0,
+    "protect_head_chars": 2000,
+    "protect_prohibition": true,
+    "critical_patterns": [
+      "확정", "마감", "기한", "결정", "약속", "금액", "예산", "계약", "결제", "환불", "서명", "배포"
+    ],
+    "critical_window_chars": 200,
+    "protect_kinds": ["money", "date", "path", "number"],
+    "warn_lost_ratio": {
+      "money": 0.25, "number": 0.5, "date": 0.25, "path": 0.25,
+      "url": 0.5, "command": 0.5, "id": 0.5
+    },
+    "block_when_protected": true,
+    "max_block_terms": 20,
+    "approx_downgrade": true
+  },
+  "prohibition": {
+    "ko_markers": [
+      "절대", "결코", "금지", "하지 마", "하지마", "하지 말", "하지 말것", "하지 말 것",
+      "안 돼", "안돼", "안 됨", "안됨", "불가", "금한다", "피해야"
+    ],
+    "en_markers": [
+      "never", "do not", "don't", "must not", "mustn't", "should not", "shouldn't",
+      "no ", "prohibited", "forbidden", "avoid "
+    ],
+    "require_constraint_slot": true,
+    "polarity_window_chars": 24,
+    "same_rule_jaccard": 0.5,
+    "min_core_tokens": 2,
+    "strict": false,
+    "hedge_suspicion": true,
+    "hedge_markers": ["좋지 않다", "피하는 편이", "권장하지 않는다", "바람직하지 않다", "지양", "삼가", "자제", "better not", "avoid", "not recommended", "discouraged"],
+    "double_negation": ["하지 않는 게 아니라", "안 하는 게 아니라", "금지가 아니다", "허용하지 않는 것은 아니다", "not that you cannot", "it is not banned"]
+  },
+  "merge": {
+    "min_carry_ratio": 0.6,
+    "block_carry_ratio": 0.0,
+    "min_prev_items": 3,
+    "same_item_jaccard": 0.4,
+    "similarity_ngram": 5,
+    "similarity_threshold": 0.98,
+    "short_summary_chars": 200
+  },
+  "shape": {
+    "max_ratio": 1.0,
+    "min_ratio": 0.02,
+    "min_source_tokens": 1000
+  },
+  "budget": {
+    "window_tokens": 400000,
+    "buffer_tokens": 13000,
+    "max_consecutive": 3,
+    "warn_consecutive": 2,
+    "max_window_fill": 0.85,
+    "enforce_premature": false
+  },
+  "tokens": {
+    "ascii_chars_per_token": 4.0,
+    "nonascii_chars_per_token": 1.5
+  },
+  "severity": {
+    "overrides": {},
+    "strict_escalate": ["C015", "C016", "C020", "C021", "C022"]
+  },
+  "privacy": {
+    "store_text": true,
+    "store_text_slots": ["CONSTRAINTS", "DECISIONS", "OPEN"],
+    "store_source_text": false,
+    "mask_preview": ["email", "phone", "long_hex", "secret"]
+  }
+}

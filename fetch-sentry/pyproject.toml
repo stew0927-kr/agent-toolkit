@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fetch-sentry"
+version = "0.1.0"
+description = "Contract gate for web collection: empty, partial, blocked-page, drift and suspect-value verdicts with a SQLite audit ledger (stdlib only)"
+requires-python = ">=3.10"
+dependencies = []
+readme = "README.md"
+keywords = ["agent", "scraping", "contract", "drift", "sqlite", "robots", "gate", "stdlib"]
+
+[project.scripts]
+fetch-sentry = "fetch_sentry.cli:main"
+
+[tool.setuptools]
+packages = ["fetch_sentry"]
+
+[tool.setuptools.package-data]
+fetch_sentry = [
+  "data/policy.default.json",
+  "data/signals.blocked.txt",
+  "data/signals.placeholder.txt",
+  "data/contracts/example-price.json",
+  "data/contracts/example-table.json",
+]

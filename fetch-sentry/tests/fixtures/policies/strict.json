@@ -1,0 +1,3 @@
+{"drift":{"count_ratio":0.10,"anchor_jaccard":0.90},
+ "values":{"freeze_runs":3},
+ "severity":{"strict_values":true}}

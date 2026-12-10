@@ -1,0 +1,226 @@
+{
+  "meta": {
+    "policy_version": 1,
+    "name": "default"
+  },
+  "layers": {
+    "allowed": {
+      "state": [
+        "L0"
+      ],
+      "fact": [
+        "L0",
+        "L1",
+        "L2"
+      ],
+      "plan": [
+        "L2"
+      ],
+      "trap": [
+        "L2",
+        "L3"
+      ],
+      "preference": [
+        "L2",
+        "L3"
+      ],
+      "rule": [
+        "L2",
+        "L3"
+      ]
+    },
+    "default": {
+      "state": "L0",
+      "fact": "L1",
+      "plan": "L2",
+      "trap": "L2",
+      "preference": "L2",
+      "rule": "L3"
+    }
+  },
+  "gate": {
+    "re_readable_kinds": [
+      "state"
+    ],
+    "re_readable_subjects": [
+      "calendar",
+      "schedule",
+      "event",
+      "today",
+      "parcel",
+      "delivery",
+      "tracking",
+      "inbox",
+      "unread",
+      "mail_count",
+      "weather",
+      "forecast",
+      "airq",
+      "price",
+      "stock",
+      "quote",
+      "ci",
+      "build",
+      "pr",
+      "branch",
+      "battery",
+      "steps",
+      "location",
+      "now"
+    ],
+    "require_quote_kinds": [
+      "rule",
+      "plan",
+      "trap",
+      "preference",
+      "fact"
+    ],
+    "verified_kinds": [
+      "rule",
+      "trap",
+      "state"
+    ],
+    "copy_ratio": 0.85,
+    "min_quote_chars": 8,
+    "max_quote_chars": 4000,
+    "min_claim_chars": 8,
+    "max_claim_chars": 2000,
+    "max_subject_chars": 200,
+    "max_subject_segments": 6,
+    "verified_max_age_days": 365,
+    "future_tolerance_hours": 24,
+    "conflict_mode": "supersede",
+    "rule_conflict_mode": "reject",
+    "subject_alias_mode": "warn",
+    "subject_alias_min_jaccard": 0.5,
+    "allow_coexist": false
+  },
+  "confidence": {
+    "allowed": {
+      "rule": [
+        "verified"
+      ],
+      "trap": [
+        "verified"
+      ],
+      "state": [
+        "verified"
+      ],
+      "preference": [
+        "verified",
+        "inferred"
+      ],
+      "plan": [
+        "verified",
+        "inferred"
+      ],
+      "fact": [
+        "verified",
+        "inferred",
+        "unverified"
+      ]
+    }
+  },
+  "ttl": {
+    "default_days": {
+      "fact": 90,
+      "plan": 30,
+      "state": 1
+    },
+    "max_days": {
+      "fact": 365,
+      "fact_l0": 7,
+      "plan": 180,
+      "state": 1
+    },
+    "none_kinds": [
+      "rule",
+      "trap",
+      "preference"
+    ],
+    "clamp_state": true,
+    "inferred_max_days": {
+      "fact": 30
+    },
+    "stale_cap_days": 14
+  },
+  "sim": {
+    "algo": "char",
+    "shingle": 5,
+    "bits": 64,
+    "max_hamming": 3,
+    "min_shingles": 4,
+    "min_claim_chars": 12,
+    "neighbors_k": 20,
+    "min_word_jaccard": 0.5
+  },
+  "dedupe": {
+    "exact_claim_check": true,
+    "near_check": true,
+    "cross_subject_claim": "duplicate"
+  },
+  "drift": {
+    "changed_severity": "WARN",
+    "quote_gone_severity": "BLOCK",
+    "missing_severity": "WARN",
+    "unreadable_severity": "WARN",
+    "no_sha_severity": "BLOCK",
+    "max_file_bytes": 8388608,
+    "max_facts": 10000,
+    "max_quote_scan_lines": 200000
+  },
+  "gc": {
+    "retire_grace_days": 7,
+    "promote_min_writes": 3,
+    "promote_min_sources": 2,
+    "promote_ttl_multiplier": 2,
+    "demote_ttl_days": 30,
+    "expiring_window_days": 7
+  },
+  "export": {
+    "for": "bridge-mem",
+    "kinds": [
+      "rule",
+      "plan",
+      "trap",
+      "preference",
+      "fact"
+    ],
+    "min_layer": "L1",
+    "include_state": false,
+    "with_detail": true,
+    "rule_source": "imported",
+    "max_records": 100000
+  },
+  "limits": {
+    "max_batch": 1000,
+    "max_json_bytes": 4194304,
+    "max_line_chars": 65536,
+    "max_tags": 8,
+    "max_tag_chars": 32,
+    "max_findings": 30,
+    "max_audit_per_batch": 1000,
+    "chain_verify_tail": 128,
+    "max_history_last": 1000,
+    "max_fixlist_records": 5000,
+    "max_preview_chars": 160,
+    "regex_budget_ms": 200
+  },
+  "privacy": {
+    "store_quote": true,
+    "store_raw_json": true,
+    "mask_preview": [
+      "secret",
+      "long_hex"
+    ]
+  },
+  "vocabulary": {
+    "re_readable": "data/re-readable.txt",
+    "injection_hints": "data/injection-hints.txt",
+    "stopwords": "data/stopwords.ko-en.txt"
+  },
+  "time": {
+    "local_offset_minutes": 540
+  },
+  "severity_overrides": {}
+}

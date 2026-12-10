@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "compaction-gate"
+version = "0.1.0"
+description = "Deterministic gate for session-compaction summaries: 6-slot structure, token loss, line evidence, merge and loop checks (stdlib only)"
+requires-python = ">=3.10"
+dependencies = []
+readme = "README.md"
+keywords = ["agent", "context", "compaction", "summary", "sqlite", "gate", "stdlib"]
+
+[project.scripts]
+compaction-gate = "compaction_gate.cli:main"
+
+[tool.setuptools]
+packages = ["compaction_gate"]
+
+[tool.setuptools.package-data]
+compaction_gate = [
+  "data/policy.default.json",
+  "data/vocabulary.ko.txt",
+  "data/vocabulary.en.txt",
+  "data/stopwords.ko-en.txt",
+]

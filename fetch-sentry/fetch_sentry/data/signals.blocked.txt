@@ -1,0 +1,44 @@
+# 한 줄에 하나. '#' 시작은 주석. 소문자·NFC·공백 접기로 비교한다.
+# 섹션은 파일 안에서 한 번만 나온다. 섹션 없으면 [blocked].
+
+[blocked]
+unusual traffic
+our systems have detected
+access denied
+request blocked
+rate limit exceeded
+too many requests
+forbidden
+접근이 차단
+비정상적인 접근
+요청이 차단
+서비스 이용이 제한
+temporarily unavailable
+
+[login]
+로그인이 필요
+로그인 후 이용
+로그인해 주세요
+sign in to continue
+please log in
+members only
+session expired
+세션이 만료
+
+[captcha]
+로봇이 아닙니다
+자동입력 방지
+보안 문자를 입력
+캡차를 완료
+verify you are human
+complete the captcha
+
+[challenge]
+checking your browser
+just a moment
+enable javascript and cookies
+please turn javascript on
+cf-browser-verification
+__cf_chl
+attention required
+reference #

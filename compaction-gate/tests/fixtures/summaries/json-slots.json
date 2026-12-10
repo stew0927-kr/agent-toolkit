@@ -1,0 +1,8 @@
+{
+  "GOAL": ["기말 과제 구현"],
+  "CONSTRAINTS": ["리뷰 두 사람 확인"],
+  "PROGRESS": ["뼈대 완료"],
+  "DECISIONS": ["stdlib only"],
+  "OPEN": ["일정 미정"],
+  "NEXT": ["테스트 작성"]
+}

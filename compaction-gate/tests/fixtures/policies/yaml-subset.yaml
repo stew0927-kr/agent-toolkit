@@ -1,0 +1,6 @@
+name: yaml-subset
+loss:
+  protect_tail_chars: 1234
+  critical_patterns: [마감, 기한]
+privacy:
+  store_text: false

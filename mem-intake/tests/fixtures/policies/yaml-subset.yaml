@@ -1,0 +1,7 @@
+gate:
+  copy_ratio: 0.8
+  re_readable_subjects:
+    - calendar
+    - parcel
+export:
+  kinds: [rule, fact]

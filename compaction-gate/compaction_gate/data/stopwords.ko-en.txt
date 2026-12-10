@@ -1,0 +1,8 @@
+# 한국어 조사·대명사·접속 (형태소 분석 없이 어절 단위로 걸러낸다)
+은 는 이 가 을 를 에 에서 로 으로 와 과 도 만 의 및 등 그리고 하지만 그러나 그래서
+그 이 저 것 수 있 하 되 시 고 며 면 서
+# 영어 관사·전치사·접속
+the a an and or but of to in on at for with from by as is are was were be been
+this that these those it its we you they i he she not do does did have has had
+# 메타 어휘(슬롯 헤더·불릿)
+goal constraints progress decisions open next 목표 제약 진행 결정 열린 다음

@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mem-intake"
+version = "0.1.0"
+description = "Write-side gate for agent memory: three admission questions, provenance, layer/TTL, simhash dedupe and supersede (stdlib only)"
+requires-python = ">=3.10"
+dependencies = []
+readme = "README.md"
+keywords = ["agent", "memory", "ingest", "sqlite", "fts5", "simhash", "gate", "stdlib"]
+
+[project.scripts]
+mem-intake = "mem_intake.cli:main"
+
+[tool.setuptools]
+packages = ["mem_intake"]
+
+[tool.setuptools.package-data]
+mem_intake = [
+  "data/policy.default.json",
+  "data/re-readable.txt",
+  "data/injection-hints.txt",
+  "data/stopwords.ko-en.txt",
+]

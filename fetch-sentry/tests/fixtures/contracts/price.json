@@ -1,0 +1,10 @@
+{"name":"price-watch","kind":"html-list","min_items":3,"max_items":50,
+ "item_anchor":"li.product",
+ "fields":{"title":{"type":"text","required":true,"selector":".title"},
+           "price":{"type":"money","required":true,"currency":"KRW","reject_zero":true,
+                    "expect_change":true,"selector":".price"},
+           "url":{"type":"url","required":false,"selector":"a","attr":"href"}},
+ "blocked_markers":["로그인이 필요"],
+ "robots":"strict","max_age_hours":36,
+ "extraction_order":["jsonld","meta","selector","regex"],
+ "snapshot":"on-fail"}

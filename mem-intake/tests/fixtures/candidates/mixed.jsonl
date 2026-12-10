@@ -1,0 +1,5 @@
+{"subject":"deploy.rule.force-push","claim":"보호 브랜치(main)에는 force push를 쓰지 않는다","kind":"rule","layer":"L3","verified_at":"2026-12-07","source":{"path":"sources/history-1207.md","quote":"force push 하지 마 — main은 보호 브랜치","line":4}}
+{"subject":"deadline.term-paper","claim":"기말 과제 마감은 12월 15일이다","kind":"fact","verified_at":"2026-12-05","ttl_days":30,"source":{"path":"sources/topics-ssot.md","quote":"12/15 전후 기말 과제 마감"}}
+{"subject":"deploy.rule.force-push","claim":"보호 브랜치(main)에는 force push를 쓰지 않는다","kind":"rule","layer":"L3","verified_at":"2026-12-07","source":{"path":"sources/history-1207.md","quote":"force push 하지 마 — main은 보호 브랜치","line":4}}
+{"subject":"parcel.tracking.1234","claim":"택배가 오늘 도착 예정이다","kind":"state","re_readable":"parcel"}
+{"subject":"team.rule.standup","claim":"매일 09:30에 스탠드업을 한다","kind":"rule"}

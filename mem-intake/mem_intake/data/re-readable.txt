@@ -1,0 +1,29 @@
+# mem-intake 재조회 가능 주어 어휘 (한 줄 = 토큰 하나, # 주석)
+# 규칙: subject_key를 `.` `-` `_`로 쪼갠 토큰과 **정확히** 일치할 때만 매칭한다.
+#       (부분 문자열 매칭이 아니다 — `calendars`는 여기 없으면 매칭되지 않는다.)
+# 적용: gate.re_readable_kinds = ["state"] 인 후보에만.
+# 근거: tech-archive/00-threads-inbox/2026-12-02-agent-memory-salience.md (저장 판단 3문 ①)
+calendar
+schedule
+event
+today
+parcel
+delivery
+tracking
+inbox
+unread
+mail_count
+weather
+forecast
+airq
+price
+stock
+quote
+ci
+build
+pr
+branch
+battery
+steps
+location
+now

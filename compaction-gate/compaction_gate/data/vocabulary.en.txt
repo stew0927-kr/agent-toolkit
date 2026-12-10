@@ -1,0 +1,29 @@
+# 섹션 없으면 [strong]
+never
+do not
+don't
+does not
+doesn't
+must not
+mustn't
+should not
+shouldn't
+may not
+prohibited
+forbidden
+not allowed
+avoid
+no need to
+no 
+# [hedge]
+better not
+not recommended
+discouraged
+# [dbl]
+not that you cannot
+it is not banned
+# [pos]
+allowed
+you may
+it's fine to
+ok to

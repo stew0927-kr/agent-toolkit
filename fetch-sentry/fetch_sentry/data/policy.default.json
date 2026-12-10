@@ -1,0 +1,89 @@
+{
+  "schema": "fs-policy/1",
+  "version": 1,
+  "network": {
+    "timeout_s": 10.0,
+    "connect_timeout_s": 5.0,
+    "max_redirects": 3,
+    "allow_private": false,
+    "allow_hosts": [],
+    "user_agent": "fetch-sentry/0.1 (+contract-check; contact: unset)",
+    "min_interval_s": 2.0,
+    "robots_ttl_h": 24,
+    "robots_timeout_s": 5.0,
+    "max_robots_bytes": 512000,
+    "verify_tls": true,
+    "max_location_bytes": 8192,
+    "max_redirect_hops_cross_host": 1
+  },
+  "limits": {
+    "max_bytes": 8388608,
+    "max_wire_bytes": 16777216,
+    "max_tags": 200000,
+    "max_depth": 200,
+    "max_items": 1000,
+    "max_field_bytes": 512,
+    "max_ngram_chars": 200000,
+    "max_findings": 300,
+    "max_text_node": 1000000,
+    "chain_verify_tail": 50,
+    "regex_budget_ms": 2000,
+    "max_regex_count": 64,
+    "max_regex_len": 400
+  },
+  "attention": {
+    "fail_streak": 3,
+    "suspect_streak": 5,
+    "empty_streak": 2
+  },
+  "drift": {
+    "count_ratio": 0.30,
+    "anchor_jaccard": 0.70,
+    "min_baseline_items": 3,
+    "field_presence_delta": 0.25
+  },
+  "values": {
+    "freeze_runs": 4,
+    "min_distinct_for_freeze": 2,
+    "range_tolerance": 0.02,
+    "zero_sentinels": [-1, 999999999, 9999999],
+    "max_price_jump_ratio": 10.0,
+    "duplicate_ratio": 0.5
+  },
+  "extract": {
+    "jsonld_items_priority": true,
+    "document_regex_bytes": 65536,
+    "item_regex_bytes": 4096
+  },
+  "signals": {
+    "blocked_file": "signals.blocked.txt",
+    "placeholder_file": "signals.placeholder.txt",
+    "min_text_for_marker": 20,
+    "challenge_statuses": [401, 403, 404, 429, 451, 503, 999]
+  },
+  "robots": {
+    "crosscheck": "restrictive",
+    "on_unavailable": "disallow",
+    "percent_encode": true
+  },
+  "terms": {
+    "reference_year": null
+  },
+  "accept": {
+    "max_ratio": 0.50
+  },
+  "snapshot": {
+    "keep_last": 20,
+    "max_total_mb": 200,
+    "dir": "./.fetch-sentry/snapshots"
+  },
+  "security": {
+    "redact_params": ["token", "key", "sig", "signature", "session",
+                      "password", "auth", "code", "access_token"],
+    "redact_values": true
+  },
+  "severity": {
+    "strict_values": false,
+    "policy_warn_is_exit16": true
+  }
+}

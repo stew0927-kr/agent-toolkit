@@ -1,0 +1,5 @@
+{
+  "name": "strict",
+  "prohibition": {"strict": true},
+  "evidence": {"unevidenced_warn_ratio": 0.05}
+}

@@ -1,0 +1,7 @@
+# 루트 .gitattributes의 최소 사본. 도구 폴더만 따로 복사될 때를 위한 것이다.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.db binary
+*.db-wal binary
+*.db-shm binary

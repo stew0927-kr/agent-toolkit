@@ -1,0 +1,1 @@
+{"subject":"deploy.fact.release-day","claim":"배포는 매주 수요일에 한다","kind":"fact","layer":"L1","verified_at":"2026-12-11","ttl_days":90,"source":{"path":"memory/history/2026-12-07.md","quote":"배포는 매주 화요일에 한다"}}

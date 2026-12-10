@@ -1,0 +1,6 @@
+{
+  "name": "broken",
+  "loss": {
+    "protect_tail_char": 100
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "notice-table",
+  "kind": "table",
+  "min_items": 5,
+  "max_items": 200,
+  "item_anchor": "table.notices tbody tr",
+  "table": { "header_row": 0, "skip_rows": 0,
+             "header_map": { "번호": "no", "제목": "title", "작성일": "date", "조회": "views" } },
+  "fields": {
+    "no":    { "type": "number", "required": true },
+    "title": { "type": "text",   "required": true, "min_length": 2 },
+    "date":  { "type": "date",   "required": true },
+    "views": { "type": "number", "required": false }
+  },
+  "blocked_markers": [],
+  "robots": "warn",
+  "max_age_hours": 72,
+  "record_key": "no"
+}
