@@ -143,10 +143,14 @@ bridge-mem search "배포 규칙" --max-chars 6000 --raw-slots 3 --chain-depth 1
 ## 개발
 
 ```bash
-PYTHONPATH=. python -m unittest discover -s tests -v   # 447 tests
+PYTHONPATH=. python -m unittest discover -s tests -v   # 451 tests
 PYTHONPATH=. python -m bridge_mem selftest --json     # 16 cases
 PYTHONPATH=. python -m bridge_mem --db "$TMPDIR/bm.db" init
 PYTHONPATH=. python -m bridge_mem --db "$TMPDIR/bm.db" doctor
 ```
 
 구조·불변식은 [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), 장애 절차는 [`docs/RUNBOOK.md`](docs/RUNBOOK.md)를 보세요.
+
+## 최근 수정 (2026-12-11)
+
+- 저장된 벡터 `vector_norm`이 손상(0·음수·비수치)돼도 검색이 죽지 않는다 — 손상 행만 `BM-W114`로 경고하고 실제 벡터에서 norm을 다시 계산한다.

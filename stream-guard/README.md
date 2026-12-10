@@ -17,7 +17,7 @@
 ```bash
 PYTHONPATH=. python -m stream_guard selftest      # 내장 자가 검증(exit 0)
 PYTHONPATH=. python -m stream_guard doctor        # state-dir 쓰기·파이썬 버전 점검
-PYTHONPATH=. python -m unittest discover -s tests # 테스트 44개
+PYTHONPATH=. python -m unittest discover -s tests # 테스트 60개
 ```
 
 ## 명령
@@ -90,3 +90,10 @@ stream-guard doctor [--state-dir DIR]
 ## 문서
 - `docs/PLAN.md`는 v1.2 설계 계약(전체 아키텍처·전이표·테스트 목록)입니다. 이 README는 **현재 구현된 명령·옵션·종료 코드**를 기준으로 합니다. PLAN에만 있고 아직 구현되지 않은 옵션(`--out`, `--text`, `--max-events`, `--config` 등)은 이 표에 없습니다.
 - CI는 루트 `.github/workflows/ci.yml`의 `TOOLS`에 `stream-guard`로 들어가 `selftest`·`doctor`·테스트를 실행합니다.
+
+## 최근 수정 (2026-12-11)
+
+- gzip `Content-Encoding`에서 **연결된(concatenated) gzip member**를 끝까지 해제한다. 두 번째 member부터가 `unused_data`에 남아 조용히 사라지던 유실을 고쳤다.
+- 이벤트 중복 제거를 **재연결 재전송 구간으로 한정**했다. 같은 연결에서 서버가 `id:`를 고정해 보내면(예: 모든 이벤트 `id: 0`) 이벤트가 통째로 사라지던 문제.
+- URL 마스킹이 `refresh_token`·`client_secret`·`x-api-key`·`session_id` 등 공급자별 표기를 놓치지 않는다.
+- `--data`와 `--data-file` 동시 지정, 헤더 개행/NUL, 빈 `--text-path`를 사용법 오류(exit 1)로 거절한다. fetch 내부 사용법 오류는 부분 결과에 `USAGE`로 기록한다.

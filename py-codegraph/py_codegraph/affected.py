@@ -9,7 +9,7 @@ import os
 
 from .errors import TargetNotFound
 from .imports_resolve import submodule_imports
-from .util import normalize_path, normalize_path_literal
+from .util import like_escape, normalize_path, normalize_path_literal
 
 MAX_DEPTH = 64
 MAX_RESULTS = 5000
@@ -79,9 +79,12 @@ def resolve_targets(con, root: str, targets: list[str], *,
             if package:
                 prefix = os.path.dirname(row["relpath"])
                 prefix = (prefix + "/") if prefix else ""
+                # LIKE에서 `_`와 `%`는 와일드카드다. 디렉터리 이름에 흔한 `_`(py_codegraph/)를
+                # 그대로 넘기면 `pyXcodegraph/…`까지 영향 범위에 끼어든다.
+                pattern = like_escape(prefix) + "%.py"
                 for sub in con.execute(
-                        "SELECT relpath FROM files WHERE relpath LIKE ?"
-                        " ORDER BY relpath", (prefix + "%.py",)):
+                        "SELECT relpath FROM files WHERE relpath LIKE ? ESCAPE '\\'"
+                        " ORDER BY relpath", (pattern,)):
                     if sub["relpath"] not in entry["files"]:
                         entry["files"].append(sub["relpath"])
         if node_rows:

@@ -232,18 +232,37 @@ def parse_unified_diff(data: bytes) -> list[FileChange]:
     The parser is deliberately tolerant: it keys file boundaries off
     ``diff --git``/``---``/``+++`` and header markers, so renamed paths, spaces
     and non-ASCII names survive.
+
+    Hunk line counts from ``@@ -a,b +c,d @@`` decide where a hunk ends, because
+    a *content* line can look exactly like a header: an added line whose text
+    starts with ``++`` is rendered as ``+++ …`` in the diff. Treating it as a
+    file header renamed the file mid-hunk and dropped later findings.
     """
     text = data.decode("utf-8", "surrogateescape")
     changes: list[FileChange] = []
     current: FileChange | None = None
     in_hunk = False
     new_lineno = 0
+    old_remaining = 0
+    new_remaining = 0
+    # `diff --git`로 시작한 파일 구역인지. 순수 patch에서는 다음 파일이 `--- `만으로 시작한다.
+    from_git_header = False
+
+    def _content_line(raw_line: str) -> bool:
+        nonlocal in_hunk, old_remaining, new_remaining
+        return in_hunk or (
+            raw_line.startswith("+")
+            and not raw_line.startswith("+++ ")
+            and current is not None
+            and bool(current.path or current.old_path)
+        )
 
     for raw in text.splitlines():
         if raw.startswith("diff --git "):
             current = FileChange(path="")
             changes.append(current)
             in_hunk = False
+            from_git_header = True
             match = re.match(r"diff --git (?:\"a/(.+?)\"|a/(\S+)) (?:\"b/(.+?)\"|b/(\S+))$", raw)
             if match:
                 left = match.group(1) or match.group(2) or ""
@@ -256,6 +275,7 @@ def parse_unified_diff(data: bytes) -> list[FileChange]:
                 current = FileChange(path="")
                 changes.append(current)
                 in_hunk = False
+                from_git_header = False
             else:
                 continue
         if raw.startswith("new file mode"):
@@ -276,7 +296,11 @@ def parse_unified_diff(data: bytes) -> list[FileChange]:
         elif raw.startswith("copy to "):
             current.path = _unquote_git_path(raw[len("copy to ") :])
             current.status = "copied"
-        elif raw.startswith("--- "):
+        elif not in_hunk and raw.startswith("--- "):
+            if not from_git_header and (current.path or current.old_path):
+                # `git diff` 헤더 없는 순수 patch: `--- `가 다음 파일의 시작이다.
+                current = FileChange(path="")
+                changes.append(current)
             target = raw[4:].strip()
             if target == "/dev/null":
                 if current.status == "modified":
@@ -285,38 +309,41 @@ def parse_unified_diff(data: bytes) -> list[FileChange]:
                 current.old_path = _strip_prefix(target)
                 if not current.path:
                     current.path = current.old_path
-            in_hunk = False
-        elif raw.startswith("+++ "):
+        elif not in_hunk and raw.startswith("+++ "):
             target = raw[4:].strip()
             if target == "/dev/null":
                 current.status = "deleted"
             else:
                 current.path = _strip_prefix(target)
-            in_hunk = False
         elif raw.startswith("Binary files ") or raw == "GIT binary patch":
             current.binary = True
             in_hunk = False
         elif raw.startswith("@@"):
             match = _HUNK_RE.match(raw)
             if match:
+                old_remaining = int(match.group(2)) if match.group(2) is not None else 1
+                new_remaining = int(match.group(4)) if match.group(4) is not None else 1
                 new_lineno = int(match.group(3))
             in_hunk = True
-        elif in_hunk or (
-            raw.startswith("+")
-            and not raw.startswith("+++ ")
-            and (current.path or current.old_path)
-        ):
+        elif _content_line(raw):
             if raw.startswith("+"):
                 if not in_hunk:
                     new_lineno = max(1, new_lineno)
                 current.added += 1
                 current.added_lines.append((new_lineno, raw[1:]))
                 new_lineno += 1
+                new_remaining -= 1
             elif raw.startswith("-"):
                 current.deleted += 1
+                old_remaining -= 1
             elif raw.startswith(" "):
                 new_lineno += 1
+                old_remaining -= 1
+                new_remaining -= 1
             # "\ No newline at end of file" and anything else: ignore
+            if in_hunk and old_remaining <= 0 and new_remaining <= 0:
+                # @@ 헤더의 줄 수만큼 소모했으면 다음 줄은 파일 헤더일 수 있다.
+                in_hunk = False
 
     for change in changes:
         if not change.path and change.old_path:

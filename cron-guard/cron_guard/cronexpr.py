@@ -105,20 +105,25 @@ def matches(parsed: Sequence[set[int]], moment: datetime) -> bool:
 
 
 def gaps_seconds(expression: str, *, start: datetime | None = None, days: int = 14) -> list[int]:
-    """Gaps between consecutive matching minutes over ``days`` (wrapping)."""
+    """Gaps between consecutive matching minutes over ``days`` (wrapping).
+
+    The scan covers the whole horizon. An earlier 5000-hit cap silently truncated
+    frequent schedules (``* * * * *``) and then reported a bogus multi-day gap in
+    the wrap-around sample, which made ``interval_warning`` fire on perfectly
+    aligned registrations.
+    """
     parsed = parse_cron(expression)
+    horizon_minutes = max(1, min(int(days), 366)) * 24 * 60
     moment = (start or datetime(2026, 1, 1, 0, 0, 0)).replace(second=0, microsecond=0)
     hits: list[datetime] = []
-    for _ in range(days * 24 * 60):
+    for _ in range(horizon_minutes):
         if matches(parsed, moment):
             hits.append(moment)
-            if len(hits) > 5000:
-                break
         moment += timedelta(minutes=1)
     if len(hits) < 2:
         return []
     gaps = [int((hits[i + 1] - hits[i]).total_seconds()) for i in range(len(hits) - 1)]
-    period = days * 24 * 3600
+    period = horizon_minutes * 60
     gaps.append(int((hits[0] + timedelta(seconds=period) - hits[-1]).total_seconds()))
     return gaps
 

@@ -652,6 +652,9 @@ SELECT :run_id, :step_id, s.generation + 1, :state, :key, :key_changed_at,
             self.anchor_errors.append("W014")
             return False
         if not written:
+            # 뒤로 가거나(백업 복원) 같은 길이에서 해시가 바뀐(체인 재작성) 거절이다.
+            # 앵커는 유일한 외부 증거이므로, 조용히 지나가지 않고 경고로 드러낸다(W014).
+            self.anchor_errors.append("W014")
             return False
         return True
 

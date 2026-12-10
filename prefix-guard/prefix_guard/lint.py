@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from typing import Any, Iterable, Mapping, Sequence
 
 from .canon import canon, content_text, esc, normalize_message, normalize_tool
@@ -148,6 +149,10 @@ def pattern_scan(text: str, limits: int = 3) -> list[tuple[str, int, str]]:
     return found
 
 
+MAX_EXTRA_PATTERNS = 200
+MAX_EXTRA_PATTERN_CHARS = 4096
+
+
 def compile_extra_patterns(specs: Iterable[Mapping[str, Any]]) -> tuple[tuple[str, str, str], ...]:
     from .errors import UsageError
     out: list[tuple[str, str, str]] = []
@@ -157,6 +162,13 @@ def compile_extra_patterns(specs: Iterable[Mapping[str, Any]]) -> tuple[tuple[st
         weight = str(spec.get("weight", "high"))
         if not pid or not regex:
             raise UsageError("--rules-file 항목에는 id와 regex가 필요합니다", code="PG-U006")
+        if len(out) >= MAX_EXTRA_PATTERNS:
+            # 사용자 규칙은 메시지마다 적용된다. 상한이 없으면 한 파일로 스캔 비용을 통제 불가능하게 만든다.
+            raise UsageError("--rules-file 항목이 너무 많습니다(최대 %d개)" % MAX_EXTRA_PATTERNS,
+                             code="PG-U006")
+        if len(regex) > MAX_EXTRA_PATTERN_CHARS:
+            raise UsageError("--rules-file 정규식이 너무 깁니다(%s, 최대 %d자)"
+                             % (pid, MAX_EXTRA_PATTERN_CHARS), code="PG-U006")
         try:
             re.compile(regex)
         except re.error as exc:
@@ -168,13 +180,23 @@ def compile_extra_patterns(specs: Iterable[Mapping[str, Any]]) -> tuple[tuple[st
     return tuple(out)
 
 
+@lru_cache(maxsize=512)
+def _compiled_extra(rx: str) -> re.Pattern[str] | None:
+    """사용자 정규식을 한 번만 컴파일한다(메시지·레코드마다 재컴파일하던 비용 제거)."""
+    try:
+        return re.compile(rx)
+    except re.error:
+        return None
+
+
 def scan_patterns(text: str, extra: tuple[tuple[str, str, str], ...] = ()) -> list[tuple[str, int, str]]:
     found = pattern_scan(text)
+    window = text[:65_536]        # v1.1: ReDoS 노출면을 64 KiB로 제한한다(PLAN §18.2-13)
     for pid, rx, weight in extra:
-        try:
-            match = re.compile(rx).search(text[:65_536])
-        except re.error:
+        pattern = _compiled_extra(rx)
+        if pattern is None:
             continue
+        match = pattern.search(window)
         if match:
             found.append((pid, match.start(), weight))
     found.sort(key=lambda item: (item[1], item[0]))

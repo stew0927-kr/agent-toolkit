@@ -31,6 +31,7 @@ def translate(pattern: str) -> re.Pattern[str]:
     pattern = normalize_path(pattern)
     if pattern.endswith("/"):
         pattern += "**"
+    raw = pattern
     out: list[str] = ["^"]
     i, n = 0, len(pattern)
     while i < n:
@@ -70,7 +71,13 @@ def translate(pattern: str) -> re.Pattern[str]:
             out.append(re.escape(char))
         i += 1
     out.append("$")
-    return re.compile("".join(out))
+    joined = "".join(out)
+    try:
+        return re.compile(joined)
+    except re.error:
+        # `[z-a]`처럼 잘못된 문자 범위는 컴파일을 터뜨린다. 설정 오타 하나로 게이트
+        # 전체가 예외로 죽으면 판정 자체가 사라지므로, 그 패턴은 리터럴로 본다.
+        return re.compile("^" + re.escape(raw) + "$")
 
 
 def matches(path: str, pattern: str) -> bool:

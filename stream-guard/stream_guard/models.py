@@ -4,20 +4,56 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
+import re
 import urllib.parse
 
+# 정확히 일치하는 키(정규화: 소문자, 구분자 제거)와 접미사 규칙을 함께 쓴다. 공급자마다
+# token/accessToken/access_token/refresh-token 처럼 표기가 달라 정확 일치만으로는 새는 값이 많다.
 _SENSITIVE_KEYS = {
     "key",
-    "api_key",
     "apikey",
     "token",
-    "access_token",
+    "accesstoken",
+    "refreshtoken",
+    "idtoken",
+    "authtoken",
     "auth",
+    "authorization",
     "secret",
+    "clientsecret",
     "password",
+    "passwd",
+    "pwd",
     "sig",
     "signature",
+    "credential",
+    "credentials",
+    "session",
+    "sessionid",
+    "cookie",
+    "pin",
 }
+_SENSITIVE_SUFFIXES = (
+    "token",
+    "secret",
+    "password",
+    "passwd",
+    "apikey",
+    "credential",
+)
+_KEY_SEPARATORS = re.compile(r"[-_.\s]")
+
+
+def _is_sensitive_key(key: str) -> bool:
+    norm = _KEY_SEPARATORS.sub("", key).lower()
+    if not norm:
+        return False
+    if norm in _SENSITIVE_KEYS:
+        return True
+    if norm.endswith(_SENSITIVE_SUFFIXES):
+        return True
+    # x-api-key, api-key, sort_key처럼 key로 끝나는 이름은 값이 비밀일 가능성이 높다.
+    return norm.endswith("key")
 
 
 def mask_url(url: str) -> str:
@@ -37,7 +73,7 @@ def mask_url(url: str) -> str:
     pairs = urllib.parse.parse_qsl(parsed.query, keep_blank_values=True)
     masked: list[tuple[str, str]] = []
     for k, v in pairs:
-        if k.lower() in _SENSITIVE_KEYS:
+        if _is_sensitive_key(k):
             masked.append((k, "***"))
         else:
             masked.append((k, v))

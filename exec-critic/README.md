@@ -28,7 +28,7 @@ pytest 번들을 쓰려면 대상 환경에 `pytest>=7`이 있으면 되고, 없
 ```bash
 git clone <repo> exec-critic
 cd exec-critic
-python -m unittest discover -s tests -v   # 179 tests
+python -m unittest discover -s tests -v   # 187 tests
 python -m exec_critic selftest            # 73 frozen cases
 ```
 
@@ -144,3 +144,7 @@ python evals/generate_cases.py   # 코퍼스를 의도적으로 바꿀 때만 (F
 ```
 
 `selftest`는 `false_accept_rate`와 `false_pass_rate`가 둘 다 0.0이어야 통과다.
+
+## 최근 수정 (2026-12-11)
+
+- 깊게 중첩된 문서가 깊이 검사 전에 `RecursionError`로 프로세스를 죽이던 문제 — `document_depth`를 반복 계산으로 바꾸고 파서 예외를 `ValueError`(→ E_SCHEMA)로 정리한다.

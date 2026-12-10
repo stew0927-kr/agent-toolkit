@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 from dataclasses import asdict, dataclass, field, fields, replace
 from typing import Any, Mapping
@@ -170,7 +171,18 @@ _DEFAULTS_KEYS = {"timeout", "slow_after", "max_elapsed", "retry", "bulkhead"}
 
 
 def _is_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    """Finite int/float (bool 제외).
+
+    `json.loads` is allowed `NaN`/`Infinity` by default, and ``NaN`` slips through
+    every range check (``nan <= 0`` is False), so a config with
+    ``"timeout": NaN`` was accepted and then disabled timeouts altogether.
+    """
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except (OverflowError, TypeError):  # 1e400 같은 int는 float로 못 바꿉나다
+        return False
 
 
 def _is_int(value: Any) -> bool:

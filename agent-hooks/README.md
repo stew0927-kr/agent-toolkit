@@ -133,3 +133,8 @@ python -m agent_hooks simulate --keep        # 임시 디렉터리 보존해 디
 
 - Claude Code hooks 레퍼런스 — https://code.claude.com/docs/en/hooks
 - 이 툴킷이 결합한 리서치 4건: 훅 선택적 배치 · 읽기 선행/덮어쓰기 가드 · `DONE:`/되돌리기 · 평가 context 격리 (`repos/tech-archive/00-threads-automation-inbox/2026-12-04-*.md`)
+
+## 최근 수정 (2026-12-11)
+
+- 설정 glob 오타(`a[]b`, `[z-a]`)가 정규식 예외로 훅을 실패시키던 문제 — 매칭은 어떤 패턴에도 답을 내고, 컴파일 실패 시 리터럴 비교로 폴백한다(fail-open 방지).
+- `stop_gate`의 사용자 정규식이 깨졌을 때 "내부 오류"가 아니라 **설정 오류**로 차단 사유를 낸다.

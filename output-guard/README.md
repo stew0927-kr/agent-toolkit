@@ -127,3 +127,7 @@ for issue in verdict.issues:
 - `dumps()`는 `Decimal`을 정수면 int, 아니면 float으로 직렬화합니다. 검증은 Decimal로 정확하지만 리포트 숫자는 표시용으로 반올림될 수 있습니다.
 - 스키마·입력을 경로로 받으면 `_meta_from_paths`(해시용)와 파싱 단계에서 **두 번 읽습니다**(입력 상한 5MB 안에서의 비용).
 - `--json`을 줘도 사용법 오류(argparse, exit 2) 때는 JSON 파일을 쓰지 않습니다.
+
+## 최근 수정 (2026-12-11)
+
+- HTML 소스에서 `<script>`·`<style>`·주석·`<noscript>`·`<template>` 본문을 소스 텍스트에서 제외한다. 화면에 보이지 않는 값이 "원문에 있음"으로 통과하던 경로를 막았다.

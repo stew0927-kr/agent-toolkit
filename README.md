@@ -9,19 +9,19 @@
 
 | 폴더 | 무엇을 지키는가 | 테스트 |
 | --- | --- | --- |
-| [`cron-guard/`](cron-guard/README.md) | 예약 작업이 "돌다 멈춘 것"과 "아예 시작되지 않은 것"을 SQLite 원장으로 가려내는 무인 자동화 등록·이관 체크 | `python -m unittest discover -s tests` (164) |
-| [`agent-hooks/`](agent-hooks/README.md) | `CLAUDE.md`의 규칙 문장을 Claude Code `PreToolUse`/`PostToolUse`/`Stop`/`SessionStart` 훅으로 옮겨 결정론적으로 차단 | `python -m unittest discover -s tests` (287) |
-| [`merge-gate/`](merge-gate/README.md) | 테스트 통과만으로는 알 수 없는 머지 위험(시크릿·범위 이탈·격리 오염)을 4개 게이트 + 4겹 격리로 판정 | `python -m unittest discover -s tests` (133) |
-| [`output-guard/`](output-guard/README.md) | 모델 출력 JSON을 형식(스키마)·값(원문 대조)·계약 3층으로 검사해 렌더·등록 전에 fail-closed로 막는 로컬 게이트 | `python -m unittest discover -s tests` (560) |
-| [`py-codegraph/`](py-codegraph/README.md) | 파이썬 소스를 AST로 파싱해 모듈·함수·호출·임포트 관계를 SQLite에 넣고 explore·cycles·affected를 CLI/MCP로 답하는 지식그래프 | `python -m unittest discover -s tests` (209) |
-| [`exec-critic/`](exec-critic/README.md) | 테스트 번들이 base에서 실제로 실패할 때만 SHA-256 매니페스트로 동결하고, 라운드마다 동결 폐쇄집합과 격리 실행 증거를 기계 판정하는 fail-closed 하네스 | `python -m unittest discover -s tests` (164) |
-| [`circuit-guard/`](circuit-guard/README.md) | 외부 호출을 타임아웃 → 벌크헤드 → 서킷 브레이커 → 재시도로 감싸고, 서킷 상태를 SQLite에 영속화해 프로세스가 바뀌어도 같은 판정을 잇는 가드 | `python -m unittest discover -s tests -t .` (153) |
-| [`run-journal/`](run-journal/README.md) | 무인 작업의 각 단계에 step·intent·complete 3줄을 남겨 "보냈는지 안 보냈는지"를 복구 가능한 증거로 남기는 실행 일지 | `python -m unittest discover -s tests` (182) |
-| [`stream-guard/`](stream-guard/README.md) | SSE 청크 경계 꼬리 손실과 취소 미전파 과금을 차단하는 표준 라이브러리 스트림 소비자 (부분 JSON·원자적 부분 저장 포함) | `python -m unittest discover -s tests` (16) |
-| [`budgetctl/`](budgetctl/README.md) | SQLite WAL + 정수 나노달러(`BEGIN IMMEDIATE`) 기반 AI 호출 예산 원장·게이트·쿨다운·킬 스위치 | `python -m unittest discover -s tests` (8) |
-| [`prefix-guard/`](prefix-guard/README.md) | 프롬프트 캐시 접두사 계약 린터·재처리 손실 계측기 — 정규 렌더·지문 8종·원인 사다리·audit JSONL | `python -m unittest discover -s tests` (279) |
-| [`bridge-mem/`](bridge-mem/README.md) | Bridge 최소 메모리 RAG — `prev_id` 노트 체인·SQLite FTS5 BM25·코사인·RRF·연대순 2단 렌더·규칙 고정 블록 | `python -m unittest discover -s tests` (447) |
-| [`hobble-audit/`](hobble-audit/README.md) | 하네스 안티패턴(부스터·검증 리추얼·고정 절차·강제 위임 등) 정밀 추출·트레이스 실측·SQLite WAL 결정 원장·CI 게이트 | `python -m unittest discover -s tests` (380) |
+| [`cron-guard/`](cron-guard/README.md) | 예약 작업이 "돌다 멈춘 것"과 "아예 시작되지 않은 것"을 SQLite 원장으로 가려내는 무인 자동화 등록·이관 체크 | `python -m unittest discover -s tests` (196) |
+| [`agent-hooks/`](agent-hooks/README.md) | `CLAUDE.md`의 규칙 문장을 Claude Code `PreToolUse`/`PostToolUse`/`Stop`/`SessionStart` 훅으로 옮겨 결정론적으로 차단 | `python -m unittest discover -s tests` (323) |
+| [`merge-gate/`](merge-gate/README.md) | 테스트 통과만으로는 알 수 없는 머지 위험(시크릿·범위 이탈·격리 오염)을 4개 게이트 + 4겹 격리로 판정 | `python -m unittest discover -s tests` (179) |
+| [`output-guard/`](output-guard/README.md) | 모델 출력 JSON을 형식(스키마)·값(원문 대조)·계약 3층으로 검사해 렌더·등록 전에 fail-closed로 막는 로컬 게이트 | `python -m unittest discover -s tests` (582) |
+| [`py-codegraph/`](py-codegraph/README.md) | 파이썬 소스를 AST로 파싱해 모듈·함수·호출·임포트 관계를 SQLite에 넣고 explore·cycles·affected를 CLI/MCP로 답하는 지식그래프 | `python -m unittest discover -s tests` (232) |
+| [`exec-critic/`](exec-critic/README.md) | 테스트 번들이 base에서 실제로 실패할 때만 SHA-256 매니페스트로 동결하고, 라운드마다 동결 폐쇄집합과 격리 실행 증거를 기계 판정하는 fail-closed 하네스 | `python -m unittest discover -s tests` (187) |
+| [`circuit-guard/`](circuit-guard/README.md) | 외부 호출을 타임아웃 → 벌크헤드 → 서킷 브레이커 → 재시도로 감싸고, 서킷 상태를 SQLite에 영속화해 프로세스가 바뀌어도 같은 판정을 잇는 가드 | `python -m unittest discover -s tests -t .` (182) |
+| [`run-journal/`](run-journal/README.md) | 무인 작업의 각 단계에 step·intent·complete 3줄을 남겨 "보냈는지 안 보냈는지"를 복구 가능한 증거로 남기는 실행 일지 | `python -m unittest discover -s tests` (201) |
+| [`stream-guard/`](stream-guard/README.md) | SSE 청크 경계 꼬리 손실과 취소 미전파 과금을 차단하는 표준 라이브러리 스트림 소비자 (부분 JSON·원자적 부분 저장 포함) | `python -m unittest discover -s tests` (60) |
+| [`budgetctl/`](budgetctl/README.md) | SQLite WAL + 정수 나노달러(`BEGIN IMMEDIATE`) 기반 AI 호출 예산 원장·게이트·쿨다운·킬 스위치 | `python -m unittest discover -s tests` (54) |
+| [`prefix-guard/`](prefix-guard/README.md) | 프롬프트 캐시 접두사 계약 린터·재처리 손실 계측기 — 정규 렌더·지문 8종·원인 사다리·audit JSONL | `python -m unittest discover -s tests` (288) |
+| [`bridge-mem/`](bridge-mem/README.md) | Bridge 최소 메모리 RAG — `prev_id` 노트 체인·SQLite FTS5 BM25·코사인·RRF·연대순 2단 렌더·규칙 고정 블록 | `python -m unittest discover -s tests` (451) |
+| [`hobble-audit/`](hobble-audit/README.md) | 하네스 안티패턴(부스터·검증 리추얼·고정 절차·강제 위임 등) 정밀 추출·트레이스 실측·SQLite WAL 결정 원장·CI 게이트 | `python -m unittest discover -s tests` (383) |
 
 각 폴더에는 `README.md`(사용법), `docs/ARCHITECTURE.md`·`docs/PLAN.md`(설계), `bin/`(POSIX·Windows 실행 래퍼), `tests/`(표준 unittest), 필요하면 `evals/`·`reports/`(실측 산출물)가 그대로 들어 있습니다.
 

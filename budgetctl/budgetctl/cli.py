@@ -209,7 +209,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except SystemExit as exc:  # --help / --version
         return int(exc.code or EXIT_OK)
 
-    ledger = BudgetLedger(args.db, timezone_name=getattr(args, "timezone", DEFAULT_TIMEZONE))
+    ledger: BudgetLedger | None = None
 
     try:
         if args.command == "version":
@@ -226,6 +226,9 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return EXIT_SELFTEST
             print(json.dumps({"ok": True, "checks": checks}, ensure_ascii=False) if args.json else "\n".join(checks))
             return EXIT_OK
+
+        # DB를 여는 단계의 사용법 오류(예: --db가 디렉터리)도 traceback 없이 exit 1로 돌려준다.
+        ledger = BudgetLedger(args.db, timezone_name=getattr(args, "timezone", DEFAULT_TIMEZONE))
 
         if args.command == "doctor":
             result = ledger.doctor()

@@ -12,7 +12,7 @@ import signal
 import subprocess
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Mapping, Optional, Sequence
 
@@ -263,7 +263,13 @@ def run_wrapped(
         command, shell=use_shell, cwd=cwd, env=env, timeout=timeout
     )
     duration_ms = int((time.monotonic() - started) * 1000)
-    finished = iso(utcnow())
+    # `now=`는 재현 가능한 시계(테스트·이관 점검)다. 종료 시각도 그 시계 위에 놓아야
+    # started_at/finished_at/last_success_at이 같은 시간축에 남는다(실제 벽시계와 섞이면
+    # run이 며칠 걸린 것처럼 보이고, 그 뒤 check의 침묵 계산이 틀어진다).
+    if now is not None:
+        finished = iso(start_dt + timedelta(milliseconds=duration_ms))
+    else:
+        finished = iso(utcnow())
 
     artifacts = collect_artifacts(artifact_patterns, base_dir=cwd)
     requested_done_line = done_line if done_line is not None else job["done_line"]

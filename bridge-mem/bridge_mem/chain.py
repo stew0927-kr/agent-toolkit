@@ -15,6 +15,19 @@ NOTE_COLUMNS = ("id", "prev_id", "session_id", "ts", "kind", "summary", "detail"
 _SELECT = "SELECT " + ", ".join(NOTE_COLUMNS) + " FROM notes"
 
 
+def _norm_or_none(value: object) -> float | None:
+    """저장된 vector_norm을 읽는다. 손상된 값(비수치·NaN)은 None으로 두어 읽기를 막지 않는다."""
+    if value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if number != number or number in (float("inf"), float("-inf")):
+        return None
+    return number
+
+
 def _row_to_note(row: Sequence[object]) -> Note:
     return Note(
         id=str(row[0]),
@@ -28,7 +41,7 @@ def _row_to_note(row: Sequence[object]) -> Note:
         rule_source=str(row[8]),
         rule_topic=None if row[9] is None else str(row[9]),
         vector_dim=None if row[10] is None else int(row[10]),
-        vector_norm=None if row[11] is None else float(row[11]),
+        vector_norm=_norm_or_none(row[11]),
         content_hash=str(row[12]),
         created_at=int(row[13]),
     )

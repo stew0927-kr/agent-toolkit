@@ -25,6 +25,9 @@ class SendResult:
     status_code: Optional[int] = None
     error: Optional[str] = None
     body: str = ""
+    #: 4xx(단, 408/429 제외)는 같은 요청을 다시 보내도 결과가 같다 — 재시도 대기줄에
+    #: 넣으면 설정 오류가 최대 max_attempts번·최대 1시간 동안 숨는다.
+    permanent: bool = False
 
 
 @dataclass
@@ -79,7 +82,13 @@ class HttpSender:
                 detail = exc.read(512).decode("utf-8", errors="replace")
             except Exception:  # noqa: BLE001 - 응답 본문은 best-effort
                 detail = ""
-            return SendResult(False, exc.code, f"HTTP {exc.code}: {exc.reason} {detail}".strip())
+            permanent = 400 <= int(exc.code) < 500 and exc.code not in (408, 429)
+            return SendResult(
+                False,
+                exc.code,
+                f"HTTP {exc.code}: {exc.reason} {detail}".strip(),
+                permanent=permanent,
+            )
         except urllib.error.URLError as exc:
             return SendResult(False, None, f"URLError: {exc.reason}")
         except (TimeoutError, OSError) as exc:
@@ -171,6 +180,7 @@ def flush(
                 base_backoff_sec=base_backoff_sec,
                 max_backoff_sec=max_backoff_sec,
                 http_status=outcome.status_code,
+                permanent=outcome.permanent,
             )
             state = updated["status"] if updated else "failed"
             if state == "dead":
