@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "repo": ".",
+  "base_ref": "origin/main",
+  "changed_paths": {"source": "range", "exclude": ["**/.codegraph/**"]},
+  "tools": {"py-codegraph": null, "exec-critic": null, "merge-gate": null, "agent-hooks": null},
+  "units": {"detect": "package-folders", "nonpy_change_tests": "all"},
+  "bundle": {
+    "dir": "bundles",
+    "frozen_copy_suffix": ".frozen.json",
+    "state_dir": null,
+    "max_rounds_guard": 1,
+    "require_for_agent_pr": false
+  },
+  "policy": {
+    "max_lines": 400,
+    "size_exclude": ["**/fixtures/**", "**/evals/**", "**/*.lock"],
+    "cycles_preexisting": "warn",
+    "cycle_max_report": 10000,
+    "agent_branch_prefixes": ["agent/", "claude/"],
+    "agent_labels": ["agent-pr"]
+  },
+  "merge_gate": {"config": "merge-gate.json", "done_file": "DONE.md"},
+  "ci": {"mode": "ci", "exit_style": "ci", "cache_dir": null},
+  "hook": {"fast_mode": true, "deadline_s": 100, "exit_style": "hook"},
+  "timeouts": {"tool_call_s": 120, "full_total_s": 1800}
+}
