@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "steps": {
+    "b1": {
+      "breaker": "bx",
+      "budget": {"job": "J", "model": "free-local", "est_usd": "0.01"}
+    }
+  }
+}

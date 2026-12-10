@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "home": null,
+  "tools": {
+    "run-journal": null,
+    "budgetctl": null,
+    "circuit-guard": null,
+    "stream-guard": null
+  },
+  "circuit_config": null,
+  "defaults": {
+    "timeout": 10.0,
+    "max_elapsed": 30.0,
+    "retry": 1,
+    "idempotent": false,
+    "pure": false,
+    "max_attempts": 3,
+    "precheck": true,
+    "lease_margin_s": 60,
+    "budget_ttl_margin_s": 120,
+    "cooldown": {"threshold": 3, "cooldown_sec": 600},
+    "log_limit_bytes": 1048576,
+    "subprocess_timeout_s": 30
+  },
+  "steps": {
+    "fetch_feed": {
+      "breaker": "rss_feed_a",
+      "pure": true,
+      "timeout": 10,
+      "max_elapsed": 25,
+      "retry": 2,
+      "idempotent": true,
+      "budget": null
+    },
+    "send_mail": {
+      "breaker": "gmail_api",
+      "pure": false,
+      "timeout": 15,
+      "max_elapsed": 40,
+      "retry": 1,
+      "max_attempts": 2,
+      "budget": null,
+      "key_input_required": true
+    }
+  }
+}
