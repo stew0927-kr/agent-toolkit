@@ -70,7 +70,7 @@ def resolve_input(root: Path, rel: str) -> Path:
             raise StoreError("MI-S003", f"심볼릭 링크/정션 거부: {rel}",
                              detail={"kind": "sealed"})
     target = cur
-    if not _is_relative_to(target.resolve(), root):
+    if not _is_relative_to(target.resolve(), root.resolve()):
         raise StoreError("MI-S002", f"root 밖: {rel}", detail={"kind": "sealed"})
     if not target.exists():
         raise StoreError("MI-S002", f"없음: {rel}", detail={"kind": "missing"})

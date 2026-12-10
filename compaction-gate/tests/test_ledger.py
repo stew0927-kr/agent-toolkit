@@ -122,10 +122,10 @@ class LedgerTests(TempDir):
         with L.connect(db, mode="rw") as con:
             with L.transaction(con):
                 L.ensure_session(con, session_id="parent", parent_id=None,
-                                 root=str(self.root), at="2026-12-11T00:00:00+09:00")
+                                 root=str(self.root.resolve()), at="2026-12-11T00:00:00+09:00")
             with L.transaction(con):
                 L.ensure_session(con, session_id="child", parent_id="parent",
-                                 root=str(self.root), at="2026-12-11T00:00:00+09:00")
+                                 root=str(self.root.resolve()), at="2026-12-11T00:00:00+09:00")
                 con.execute(
                     "INSERT OR IGNORE INTO compaction_policies(policy_id, name, sha256,"
                     " source, json, created_at) VALUES ('p','default',?,'default','{}',?)",

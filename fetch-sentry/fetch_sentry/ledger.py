@@ -1444,8 +1444,7 @@ def register_snapshot(db: Path | str, *, run_id: int, snapshot_root: Path, root:
     name = f"{sha256[:16]}.{_ext_for(content_type)}"
     absolute = snapshot_root / name
     try:
-        rel_path = PurePosixPath(os.path.relpath(str(absolute),
-                                                 str(Path(root)))).as_posix()
+        rel_path = Path(os.path.relpath(str(absolute), str(Path(root)))).as_posix()
         if rel_path.startswith(".."):
             rel_path = name
     except ValueError:                                       # pragma: no cover

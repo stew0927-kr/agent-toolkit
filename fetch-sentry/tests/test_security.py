@@ -143,6 +143,7 @@ class SecurityTests(unittest.TestCase):
             support.L.resolve_db_path("file:x.db", support.ROOT)
         self.assertEqual(ctx.exception.code, "FS-S002")
 
+    @unittest.skipIf(os.name == "nt", "Windows filenames cannot contain '?'")
     def test_sec18_db_question_mark_is_literal(self):
         with support.temp_dir() as tmp:
             path = support.L.resolve_db_path("a?mode=rw", tmp)
