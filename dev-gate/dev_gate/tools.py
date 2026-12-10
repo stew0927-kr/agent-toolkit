@@ -47,6 +47,8 @@ class ToolSpec:
 
 
 def _from_directory(name: str, path: Path, origin: str) -> ToolSpec | None:
+    # 상대 경로를 그대로 두면 자식 cwd가 바뀔 때 PYTHONPATH가 다른 곳을 가리킨다.
+    path = path.resolve()
     module = MODULES[name]
     package_dir = path / module
     if (package_dir / "__init__.py").is_file():
@@ -60,7 +62,7 @@ def _from_directory(name: str, path: Path, origin: str) -> ToolSpec | None:
 
 
 def _from_path(name: str, value: str, origin: str) -> ToolSpec:
-    path = Path(value).expanduser()
+    path = Path(value).expanduser().resolve()
     if path.is_dir():
         spec = _from_directory(name, path, origin)
         if spec is None:

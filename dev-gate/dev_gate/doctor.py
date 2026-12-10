@@ -97,10 +97,14 @@ def run_doctor(*, repo=".", as_json=False, strict=False, config_path=None,
         if not candidate.is_file():
             candidate = repo_path / "README.md"
         rel = str(candidate.relative_to(repo_path)) if candidate.is_file() else "README.md"
+        config_arg = Path(cfg.merge_gate.config)
+        if not config_arg.is_absolute():
+            # cwd가 저장소 루트가 아닐 수 있으므로 절대 경로로 넘긴다.
+            config_arg = (repo_path.resolve() / config_arg)
         result = procs.run(
-            merge_spec.argv("check", "--repo", str(repo_path), "--paths", rel,
-                            "--config", cfg.merge_gate.config, "--quiet"),
-            cwd=str(repo_path),
+            merge_spec.argv("check", "--repo", str(repo_path.resolve()), "--paths", rel,
+                            "--config", str(config_arg), "--quiet"),
+            cwd=str(repo_path.resolve()),
             env=procs.child_env(tool="merge-gate", pythonpath=list(merge_spec.pythonpath)),
             timeout=120,
         )
@@ -130,8 +134,8 @@ def run_doctor(*, repo=".", as_json=False, strict=False, config_path=None,
             p for p in repo_path.iterdir() if p.is_dir() and (p / "tests").is_dir()
         )
         for folder in candidates:
-            result = procs.run(pcg.argv("status", "--root", str(folder), "--json"),
-                               cwd=str(repo_path),
+            result = procs.run(pcg.argv("status", "--root", str(folder.resolve()), "--json"),
+                               cwd=str(repo_path.resolve()),
                                env=procs.child_env(tool="py-codegraph", pythonpath=list(pcg.pythonpath)),
                                timeout=60)
             if result.returncode == 4:
