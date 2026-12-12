@@ -118,7 +118,8 @@ class CliTests(unittest.TestCase):
     def test_cl12_warning_success(self):
         repo, cfg, _config = self.env("cl12")
         text = cfg.read_text(encoding="utf-8").replace(
-            str(repo), str(self.tmp / "missing-repo"))
+            json.dumps(str(repo), ensure_ascii=False),
+            json.dumps(str(self.tmp / "missing-repo"), ensure_ascii=False))
         cfg.write_text(text, encoding="utf-8")
         task = support.make_task(self.tmp / "cl12.json")
         result = support.run_cli(["--config", str(cfg), "plan", "--task",

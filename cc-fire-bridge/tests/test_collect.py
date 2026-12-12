@@ -283,7 +283,7 @@ class CollectTests(unittest.TestCase):
         os.chdir(self.tmp)
         try:
             new, evidence = self.run_collect(task, attempt, source="file",
-                                             path=source_file)
+                                             path="headless.json")
         finally:
             os.chdir(cwd)
         self.assertEqual(new.status, "collected")
