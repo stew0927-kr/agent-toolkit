@@ -26,15 +26,17 @@ class TestRender(unittest.TestCase):
         write(self.env.root, "a.jsonl",
               "\n".join([
                   '{"subject":"deploy.state.a","claim":"배포가 성공했다",'
-                  '"kind":"state","verified_at":"2026-12-10T00:00:00Z"}',
+                  '"kind":"state","verified_at":"2026-12-10T12:00:00Z"}',
                   '{"subject":"deploy.state.b","claim":"배포가 실패했다",'
-                  '"kind":"state","verified_at":"2026-12-10T00:00:00Z"}',
+                  '"kind":"state","verified_at":"2026-12-10T12:00:00Z"}',
               ]) + "\n")
-        self.env.cli(["intake", "--from-json", "a.jsonl"])
+        self.env.cli(["intake", "--from-json", "a.jsonl"],
+                     now="2026-12-10T12:00:00Z")
         write(self.env.root, "b.jsonl",
               '{"subject":"deploy.state.a","claim":"배포가 멈추었다",'
               '"kind":"state","verified_at":"2026-12-11T00:00:00Z"}\n')
-        code, out, _ = self.env.cli(["intake", "--from-json", "b.jsonl"])
+        code, out, _ = self.env.cli(["intake", "--from-json", "b.jsonl"],
+                                    now="2026-12-11T00:00:00Z")
         self.assertIn("accepted 1 (new 0 · superseded 1)", out)
 
     def test_T_REN_03_hash_shortening(self):

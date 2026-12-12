@@ -54,24 +54,29 @@ class TestCli(unittest.TestCase):
     def test_T_CLI_06_strict_escalates(self):
         write(self.env.root, "a.jsonl", json.dumps(state("deploy.state.a")) + "\n")
         write(self.env.root, "b.jsonl", json.dumps(state("deploy.state.b")) + "\n")
-        code1, _, _ = self.env.cli(["intake", "--from-json", "a.jsonl"])
-        code2, _, _ = self.env.cli(["intake", "--from-json", "b.jsonl"])
+        code1, _, _ = self.env.cli(["intake", "--from-json", "a.jsonl"],
+                                   now="2026-12-11T00:00:00Z")
+        code2, _, _ = self.env.cli(["intake", "--from-json", "b.jsonl"],
+                                   now="2026-12-11T00:00:00Z")
         self.assertEqual(code1, 0)
         self.assertEqual(code2, 10)
         code3, data, _ = self.env.json_cli(["intake", "--from-json", "b.jsonl",
-                                            "--strict"])
+                                            "--strict"],
+                                           now="2026-12-11T00:00:00Z")
         self.assertIn(code3, (10, 20))
         if not data["data"]["replayed"]:
             self.assertEqual(code3, 20)
             self.assertTrue(data["data"]["strict_escalated"])
 
     def test_T_CLI_07_dry_run_duplicate(self):
-        self.env.intake([state(verified="2026-12-10T00:00:00Z")])
+        self.env.intake([state(verified="2026-12-10T12:00:00Z")],
+                        now="2026-12-10T18:00:00Z")
         write(self.env.root, "b.jsonl",
-              json.dumps(state(verified="2026-12-10T12:00:00Z")) + "\n")
+              json.dumps(state(verified="2026-12-10T18:00:00Z")) + "\n")
         before = self.env.count("mem_accepted")
         code, data, _ = self.env.json_cli(["intake", "--from-json", "b.jsonl",
-                                           "--dry-run"])
+                                           "--dry-run"],
+                                          now="2026-12-11T00:00:00Z")
         self.assertEqual(data["data"]["verdicts"][0]["code"], "C503")
         self.assertEqual(self.env.count("mem_accepted"), before)
 
