@@ -1,0 +1,37 @@
+version: 1
+
+memory:
+  max_lines: 12
+  max_chars: 1200
+  sections: [refusals, reporting, evidence]
+
+channels:
+  - name: 관제
+    purpose: 운영 상태와 PR·CI
+    sources: [GitHub stew0927-kr/*]
+    cadence: daily 08:00
+    output: 3줄 + 결정 필요 1~3개
+    skills: []
+    refusal: [메일 발송, 저장소 푸시]
+    approvals: [PR 코멘트 초안]
+    rules_text: ["CI 실패만 보여줘.", "항목은 5개를 넘기지 마."]
+  - name: 학업
+    purpose: 마감 추적
+    sources: [캘린더]
+    cadence: daily 08:00
+    output: 마감 표, 7줄 이내
+    refusal: [팀원에게 메시지 발송]
+    approvals: [답장 초안]
+  - name: 레이더
+    purpose: 글감 수집
+    sources: [morning-radar 결과]
+    cadence: daily 08:00
+    output: 후보 5개
+    refusal: [SNS 게시]
+    approvals: [.draft.md 작성]
+  - name: 비서실장
+    purpose: 위 3채널 조율
+    cadence: weekly fri 15:00
+    output: 이번 주 결정·미결
+    refusal: [다른 채널 대신 답하기]
+    approvals: [요약]

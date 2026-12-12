@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "duet-skill-sync"
+version = "0.1.0"
+description = "Local rules to Duet-ready skill packages and paste text: lint 18 token-waste patterns, export 4 targets, hash-tracked drift (stdlib only)"
+requires-python = ">=3.10"
+dependencies = []
+readme = "README.md"
+keywords = ["agent", "claude", "duet", "skills", "lint", "drift", "sqlite", "stdlib"]
+
+[project.scripts]
+duet-skill-sync = "duet_skill_sync.cli:main"
+
+[tool.setuptools]
+packages = ["duet_skill_sync"]
+
+[tool.setuptools.package-data]
+duet_skill_sync = [
+  "data/lint-rules.v1.json",
+  "data/policy.default.json",
+  "data/negations.ko-en.txt",
+]

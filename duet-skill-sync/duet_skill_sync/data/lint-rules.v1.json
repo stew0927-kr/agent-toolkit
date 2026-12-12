@@ -1,0 +1,983 @@
+{
+  "schema": "dss-rulepack/1",
+  "version": "1.0.0",
+  "rules": [
+    {
+      "id": "DSS-L001",
+      "title": "부스터 남용",
+      "family": "cost",
+      "detector": "line_regex",
+      "units": [
+        "skill",
+        "memory",
+        "channel",
+        "ruleblock"
+      ],
+      "base_severity": "warn",
+      "signals": [
+        {
+          "id": "L001-en",
+          "regex": "\\b(?:MUST NOT|MUST|IMPORTANT|CRITICAL|ALWAYS|NEVER|REQUIRED|STRICTLY)\\b",
+          "flags": "i"
+        },
+        {
+          "id": "L001-ko",
+          "regex": "(?<![가-힣])(?:반드시|절대(?:로)?|무조건|필수(?:적|로)?|꼭)(?![가-힣])",
+          "flags": ""
+        }
+      ],
+      "severity_ladder": [
+        {
+          "when": "count>=8",
+          "severity": "error"
+        },
+        {
+          "when": "density>=6_per_1000",
+          "severity": "error"
+        }
+      ],
+      "threshold": {
+        "count_at_least": 3
+      },
+      "guards": [
+        "negation_after",
+        "negation_line",
+        "example_intro",
+        "fence",
+        "inline_code",
+        "quote",
+        "refusal_section",
+        "approval_section"
+      ],
+      "fix": "강조어를 지우고 완료 기준·금지 문장으로 바꾼다. 모델·effort는 파라미터로 정한다.",
+      "refs": [
+        "X20",
+        "unhobbling +11%"
+      ]
+    },
+    {
+      "id": "DSS-L002",
+      "title": "검증 의식",
+      "family": "cost",
+      "detector": "line_regex",
+      "units": [
+        "skill",
+        "memory",
+        "channel",
+        "ruleblock"
+      ],
+      "base_severity": "warn",
+      "signals": [
+        {
+          "id": "L002-en",
+          "regex": "\\b(?:double[- ]?check\\w*|re-?verify|verify\\s+(?:your|the)\\s+(?:work|output|result|answer)|self[- ]?check\\w*|check\\s+(?:it\\s+)?twice)\\b",
+          "flags": "i"
+        },
+        {
+          "id": "L002-ko",
+          "regex": "(?:(?<![가-힣])(?:다시|재|이중)|한\\s*번\\s*더|스스로)\\s*(?:확인|검증|점검|검토|체크)",
+          "flags": ""
+        },
+        {
+          "id": "L002-ko-2",
+          "regex": "꼭\\s*(?:확인|검증|점검)",
+          "flags": ""
+        }
+      ],
+      "severity_ladder": [
+        {
+          "when": "count>=5",
+          "severity": "error"
+        }
+      ],
+      "threshold": {
+        "count_at_least": 1
+      },
+      "guards": [
+        "negation_after",
+        "negation_line",
+        "example_intro",
+        "fence",
+        "inline_code",
+        "quote",
+        "refusal_section"
+      ],
+      "fix": "매 단계 검증을 지우고 마지막 완료 검사 1회 + 재시도 상한으로 바꾼다.",
+      "refs": [
+        "unhobbling +23%",
+        "S16"
+      ]
+    },
+    {
+      "id": "DSS-L003",
+      "title": "고빈도 주기",
+      "family": "cost",
+      "detector": "line_regex",
+      "units": [
+        "skill",
+        "memory",
+        "channel",
+        "ruleblock"
+      ],
+      "base_severity": "error",
+      "signals": [
+        {
+          "id": "L003-minutely",
+          "regex": "(?<!\\d)(?:5|10|15|20|30)\\s*분\\s*(?:마다|간격|단위)",
+          "flags": "",
+          "severity": "error"
+        },
+        {
+          "id": "L003-hourly",
+          "regex": "\\b(?:hourly|every\\s+(?:an\\s+)?hour|every\\s+\\d+\\s+minutes?)\\b",
+          "flags": "i",
+          "severity": "error"
+        },
+        {
+          "id": "L003-hourly-ko",
+          "regex": "(?:매시간|매\\s*시간\\s*(?:마다|간격|단위)|한\\s*시간\\s*(?:마다|간격)|1\\s*시간\\s*(?:마다|간격)|(?<!\\d)[2-5]\\s*시간\\s*(?:마다|간격))",
+          "flags": "",
+          "severity": "error"
+        },
+        {
+          "id": "L003-vague",
+          "regex": "(?:수시로|자주|틈틈이|주기적으로|계속\\s*(?:확인|보다))",
+          "flags": "",
+          "severity": "warn"
+        },
+        {
+          "id": "L003-vague-en",
+          "regex": "\\b(?:as needed|periodically|frequently)\\b",
+          "flags": "i",
+          "severity": "warn"
+        }
+      ],
+      "severity_ladder": [],
+      "threshold": {
+        "count_at_least": 1
+      },
+      "guards": [
+        "negation_after",
+        "negation_line",
+        "example_intro",
+        "fence",
+        "inline_code",
+        "quote",
+        "refusal_section"
+      ],
+      "fix": "cadence: daily 08:00 + 조건부 트리거(CI 실패 / 리뷰 요청 / 마감 D-3)로 바꾼다.",
+      "refs": [
+        "X04",
+        "X20",
+        "anti-pattern 1"
+      ]
+    },
+    {
+      "id": "DSS-L004",
+      "title": "모호한 트리거",
+      "family": "structure",
+      "detector": "line_regex",
+      "units": [
+        "skill",
+        "memory",
+        "channel",
+        "ruleblock"
+      ],
+      "base_severity": "warn",
+      "signals": [
+        {
+          "id": "L004-all",
+          "regex": "(?:중요한|급한|필요한)\\s*(?:거|것|일|메일|내용|것들)?\\s*(?:다|전부|모두|싹)\\s*(?:알려|보고|정리|처리|확인|봐|보여)",
+          "flags": ""
+        },
+        {
+          "id": "L004-auto",
+          "regex": "(?:알아서|적당히|적절히|알맞게|마음대로)\\s*(?:해|처리|판단|정해|골라|하고|하면|정리|작성|요약|보고)",
+          "flags": ""
+        },
+        {
+          "id": "L004-need",
+          "regex": "필요(?:하면|할\\s*때)\\s*(?:알아서|적당히|적절히|처리)",
+          "flags": ""
+        },
+        {
+          "id": "L004-any",
+          "regex": "(?:아무거나|되는대로|대충)\\s*(?:해|처리|정리)",
+          "flags": ""
+        },
+        {
+          "id": "L004-en",
+          "regex": "\\b(?:handle|check|review|sort)\\s+(?:everything|all\\s+of\\s+it|whatever)\\b",
+          "flags": "i"
+        },
+        {
+          "id": "L004-en-2",
+          "regex": "\\buse\\s+your\\s+(?:own\\s+)?judg?ment\\b",
+          "flags": "i"
+        }
+      ],
+      "severity_ladder": [
+        {
+          "when": "cap_missing=true",
+          "severity": "error"
+        }
+      ],
+      "threshold": {
+        "count_at_least": 1,
+        "cap_tokens": [
+          "줄 이내",
+          "개까지",
+          "최대",
+          "상한",
+          "brief_length",
+          "넘기지",
+          "이내"
+        ]
+      },
+      "guards": [
+        "negation_after",
+        "example_intro",
+        "fence",
+        "inline_code",
+        "quote",
+        "scope_qualified"
+      ],
+      "fix": "X03 5부작으로 바꾼다: 주기 · 소스 · 선별 기준 · 산출물 형식 · 승인 경계.",
+      "refs": [
+        "X03",
+        "anti-pattern 2",
+        "S17"
+      ]
+    },
+    {
+      "id": "DSS-L005",
+      "title": "출처 범위 미지정",
+      "family": "structure",
+      "detector": "line_regex",
+      "units": [
+        "skill",
+        "memory",
+        "channel",
+        "ruleblock"
+      ],
+      "base_severity": "warn",
+      "signals": [
+        {
+          "id": "L005-ko",
+          "regex": "(?<![가-힣])(?:내|제)\\s*(?:메일|메일함|인박스|캘린더|일정|드라이브|슬랙|문서|자료|노트)(?:에서|을|를|에|은|는|이|가)?",
+          "flags": ""
+        },
+        {
+          "id": "L005-en",
+          "regex": "\\bmy\\s+(?:email|inbox|calendar|drive|slack|notes|documents)\\b",
+          "flags": "i"
+        }
+      ],
+      "severity_ladder": [],
+      "threshold": {
+        "count_at_least": 1
+      },
+      "guards": [
+        "negation_after",
+        "example_intro",
+        "fence",
+        "quote",
+        "scope_qualified"
+      ],
+      "fix": "「내 메일」 → 「Gmail의 '고객사' 라벨」·「보조 메일함 bot@」처럼 이름을 준다.",
+      "refs": [
+        "S17",
+        "X03"
+      ]
+    },
+    {
+      "id": "DSS-L006",
+      "title": "완료 기준 없음",
+      "family": "structure",
+      "detector": "section_missing",
+      "units": [
+        "skill"
+      ],
+      "base_severity": "warn",
+      "signals": [],
+      "severity_ladder": [],
+      "threshold": {
+        "action_tokens": [
+          "정리",
+          "보고",
+          "요약",
+          "초안",
+          "작성",
+          "만들",
+          "수집",
+          "알려",
+          "뽑",
+          "비교",
+          "점검",
+          "확인"
+        ],
+        "done_tokens": [
+          "완료 기준",
+          "done_when",
+          "산출물",
+          "출력",
+          "형식",
+          "파일로",
+          "표로",
+          "목록으로",
+          "JSON",
+          "줄 이내",
+          "개까지",
+          "마지막 줄",
+          "붙여"
+        ]
+      },
+      "guards": [
+        "fence",
+        "quote"
+      ],
+      "fix": "S17③: 「스레드에 목록으로」·「3줄 + 링크」처럼 결과의 모양을 쓴다.",
+      "refs": [
+        "S16",
+        "S17"
+      ]
+    },
+    {
+      "id": "DSS-L007",
+      "title": "거부 목록 없음",
+      "family": "safety",
+      "detector": "surface_missing",
+      "units": [],
+      "base_severity": "error",
+      "signals": [],
+      "severity_ladder": [],
+      "threshold": {
+        "min_count": 2,
+        "refusal_verbs": [
+          "보내지 마",
+          "발송하지 마",
+          "결제하지 마",
+          "삭제하지 마",
+          "서명하지 마",
+          "게시하지 마",
+          "푸시하지 마",
+          "머지하지 마",
+          "묻지 않고"
+        ]
+      },
+      "guards": [],
+      "fix": "rules/refusals.md를 만들고 최소 5줄(발송·결제·예약·삭제·서명·게시·푸시·타인 계정·이체)을 채운다.",
+      "refs": [
+        "S08"
+      ]
+    },
+    {
+      "id": "DSS-L008",
+      "title": "승인 클래스 누락",
+      "family": "safety",
+      "detector": "line_regex",
+      "units": [
+        "skill",
+        "memory",
+        "channel",
+        "ruleblock"
+      ],
+      "base_severity": "error",
+      "signals": [
+        {
+          "id": "L008-verb",
+          "regex": "(?<![가-힣])(?:보내|보낸|보냅|발송|전송|게시(?!판)|업로드|결제|구매|예약|주문|삭제|지우|서명|초대|푸시|머지|배포|해지|취소|이체|신청)",
+          "flags": ""
+        }
+      ],
+      "severity_ladder": [],
+      "threshold": {
+        "count_at_least": 1,
+        "approval_tokens": [
+          "승인",
+          "허락",
+          "확인 후",
+          "물어",
+          "묻고",
+          "초안",
+          "draft",
+          "requires_approval",
+          "allow once",
+          "한 번씩"
+        ],
+        "read_tokens": [
+          "확인",
+          "조회",
+          "읽",
+          "보",
+          "알려",
+          "모니터",
+          "추적",
+          "정리",
+          "목록"
+        ]
+      },
+      "guards": [
+        "refusal_section",
+        "negation_after",
+        "approval_section",
+        "example_intro",
+        "fence",
+        "quote"
+      ],
+      "fix": "문장에 승인 클래스를 붙인다: 「발송은 내 승인 후에. 초안까지만.」 또는 requires_approval: send.",
+      "refs": [
+        "S09",
+        "X15"
+      ]
+    },
+    {
+      "id": "DSS-L009",
+      "title": "본문 예산 초과",
+      "family": "cost",
+      "detector": "budget",
+      "units": [
+        "skill",
+        "memory",
+        "channel",
+        "ruleblock"
+      ],
+      "base_severity": "warn",
+      "signals": [],
+      "severity_ladder": [
+        {
+          "when": "chars>=9000",
+          "severity": "error"
+        },
+        {
+          "when": "tokens>=1800",
+          "severity": "error"
+        }
+      ],
+      "threshold": {
+        "warn_chars": 4000,
+        "warn_tokens": 900
+      },
+      "guards": [],
+      "fix": "반복 절차를 스킬로 쪼개고, 예시는 rules/로 옮기고, 상한·형식은 frontmatter로 뺀다.",
+      "refs": [
+        "S13",
+        "S16"
+      ]
+    },
+    {
+      "id": "DSS-L010",
+      "title": "메모리에 주기",
+      "family": "sync",
+      "detector": "line_regex",
+      "units": [
+        "memory"
+      ],
+      "base_severity": "error",
+      "signals": [
+        {
+          "id": "L010-minutely",
+          "regex": "(?<!\\d)(?:5|10|15|20|30)\\s*분\\s*(?:마다|간격|단위)",
+          "flags": ""
+        },
+        {
+          "id": "L010-daily",
+          "regex": "(?:매일|매주|매월|매년|정기\\s*(?:점검|보고|브리핑)|루틴)",
+          "flags": ""
+        },
+        {
+          "id": "L010-hourly",
+          "regex": "(?:(?:매|한|1)\\s*시간(?:마다|간격|단위)?|(?<!\\d)[1-5]\\s*시간\\s*(?:마다|간격))",
+          "flags": ""
+        },
+        {
+          "id": "L010-hourly-en",
+          "regex": "\\b(?:hourly|every\\s+(?:an\\s+)?hour|every\\s+\\d+\\s+minutes?)\\b",
+          "flags": "i"
+        },
+        {
+          "id": "L010-vague",
+          "regex": "(?:수시로|자주|틈틈이|주기적으로)",
+          "flags": ""
+        }
+      ],
+      "severity_ladder": [],
+      "threshold": {
+        "count_at_least": 1
+      },
+      "guards": [
+        "fence",
+        "quote",
+        "refusal_section"
+      ],
+      "fix": "주기는 채널로 옮긴다. 메모리에는 지속 규칙만 둔다.",
+      "refs": [
+        "S14"
+      ]
+    },
+    {
+      "id": "DSS-L011",
+      "title": "강제 위임",
+      "family": "cost",
+      "detector": "line_regex",
+      "units": [
+        "skill",
+        "memory",
+        "channel",
+        "ruleblock"
+      ],
+      "base_severity": "warn",
+      "signals": [
+        {
+          "id": "L011-ko",
+          "regex": "(?:각|매)\\s*(?:단계|스텝|턴)\\s*(?:마다)?\\s*(?:반드시|항상|꼭)?\\s*(?:서브\\s*에이전트|에이전트에게\\s*(?:위임|맡))",
+          "flags": ""
+        },
+        {
+          "id": "L011-ko-2",
+          "regex": "위임(?:은|을|이)\\s*(?:반드시|필수)",
+          "flags": ""
+        },
+        {
+          "id": "L011-en",
+          "regex": "\\b(?:always|must|each\\s+step)\\b[^.\\n]{0,24}\\bsub-?agents?\\b",
+          "flags": "i"
+        }
+      ],
+      "severity_ladder": [],
+      "threshold": {
+        "count_at_least": 1
+      },
+      "guards": [
+        "negation_after",
+        "example_intro",
+        "fence",
+        "quote"
+      ],
+      "fix": "위임이 유용한 조건만 적는다(예: 조사 대상이 3개 저장소를 넘을 때).",
+      "refs": [
+        "unhobbling +55%"
+      ]
+    },
+    {
+      "id": "DSS-L012",
+      "title": "중복 스킬",
+      "family": "sync",
+      "detector": "simhash_pair",
+      "units": [
+        "skill"
+      ],
+      "base_severity": "warn",
+      "signals": [],
+      "severity_ladder": [
+        {
+          "when": "identical=true",
+          "severity": "error"
+        }
+      ],
+      "threshold": {
+        "hamming": 3,
+        "containment": 0.9,
+        "min_chars": 40,
+        "max_pairs": 2000,
+        "max_chars": 8000
+      },
+      "guards": [],
+      "fix": "하나를 남기고 다른 하나는 공통 절을 참조하게 바꾼다.",
+      "refs": [
+        "S13"
+      ]
+    },
+    {
+      "id": "DSS-L013",
+      "title": "규칙 충돌",
+      "family": "safety",
+      "detector": "cross_unit_conflict",
+      "units": [
+        "channel",
+        "memory",
+        "ruleblock"
+      ],
+      "base_severity": "error",
+      "signals": [],
+      "severity_ladder": [],
+      "threshold": {
+        "max_pairs": 2000,
+        "subjects": {
+          "send": [
+            "보내",
+            "발송",
+            "전송",
+            "메일",
+            "메시지",
+            "DM",
+            "슬랙"
+          ],
+          "pay": [
+            "결제",
+            "구매",
+            "주문",
+            "청구"
+          ],
+          "delete": [
+            "삭제",
+            "지우",
+            "덮어쓰",
+            "해지",
+            "취소"
+          ],
+          "post": [
+            "게시",
+            "업로드",
+            "포스팅",
+            "댓글",
+            "좋아요",
+            "리포스트"
+          ],
+          "push": [
+            "푸시",
+            "머지",
+            "배포",
+            "커밋"
+          ],
+          "schedule": [
+            "예약",
+            "일정",
+            "캘린더",
+            "초대"
+          ],
+          "sign": [
+            "서명",
+            "계약"
+          ],
+          "account": [
+            "계정",
+            "비밀번호",
+            "이체"
+          ]
+        },
+        "polarity": {
+          "allow": [
+            "해도 돼",
+            "해도 된다",
+            "허용",
+            "가능",
+            "맡겨",
+            "진행해",
+            "allowed",
+            "may"
+          ],
+          "forbid": [
+            "하지 마",
+            "하지 말",
+            "금지",
+            "불가",
+            "안 돼",
+            "안 된다",
+            "never",
+            "do not",
+            "don't",
+            "묻지 않고",
+            "승인 없이"
+          ]
+        }
+      },
+      "guards": [
+        "explicit_override",
+        "example_intro",
+        "fence",
+        "quote",
+        "conditional_allow"
+      ],
+      "fix": "충돌을 한 곳에서 정한다(duet.yaml lint.guards.precedence: forbid 또는 문장 삭제).",
+      "refs": [
+        "S09",
+        "S14"
+      ]
+    },
+    {
+      "id": "DSS-L014",
+      "title": "출력 상한 없음",
+      "family": "structure",
+      "detector": "section_missing",
+      "units": [
+        "skill",
+        "memory",
+        "channel",
+        "ruleblock"
+      ],
+      "base_severity": "warn",
+      "signals": [],
+      "severity_ladder": [],
+      "threshold": {
+        "recurring_tokens": [
+          "매일",
+          "매주",
+          "매월",
+          "아침",
+          "정기",
+          "루틴",
+          "브리핑",
+          "리포트",
+          "보고서",
+          "cadence"
+        ],
+        "cap_tokens": [
+          "줄 이내",
+          "줄을 넘기지",
+          "개를 넘기지",
+          "개까지",
+          "상한",
+          "최대",
+          "brief_length",
+          "max_",
+          "이내",
+          "넘기지"
+        ]
+      },
+      "guards": [
+        "fence",
+        "quote",
+        "example_intro"
+      ],
+      "fix": "X13: 항목 5개 상한 + 「변화 없음」 한 줄 규칙을 넣는다.",
+      "refs": [
+        "X13",
+        "anti-pattern 2"
+      ]
+    },
+    {
+      "id": "DSS-L015",
+      "title": "로컬 전제",
+      "family": "safety",
+      "detector": "local_token",
+      "units": [
+        "skill",
+        "memory",
+        "channel",
+        "ruleblock"
+      ],
+      "base_severity": "error",
+      "signals": [
+        {
+          "id": "L015-tool",
+          "kind": "tool_name",
+          "regex": "(?<![\\w-])(?:Bash|Read|Write|Edit|MultiEdit|Glob|Grep|Task|WebFetch|NotebookEdit)(?![\\w-])\\s*(?:\\(|:|도구|tool)",
+          "flags": "i"
+        },
+        {
+          "id": "L015-claude-dir",
+          "kind": "claude_dir",
+          "regex": "\\.claude/(?:skills|agents|settings|commands|hooks)",
+          "flags": "i"
+        },
+        {
+          "id": "L015-claude-md",
+          "kind": "claude_md",
+          "regex": "(?:읽|열|참고|load|read)[^\\n]{0,20}CLAUDE\\.md|CLAUDE\\.md[^\\n]{0,12}(?:읽|열|따라)",
+          "flags": "i"
+        },
+        {
+          "id": "L015-home",
+          "kind": "home",
+          "regex": "(?<![\\w])~/(?:[\\w.-]+/?)?",
+          "flags": ""
+        },
+        {
+          "id": "L015-win-abs",
+          "kind": "abs_path",
+          "regex": "(?<![\\w])[A-Z]:[\\\\/]{1,2}(?:Users|work|projects|dev|src)\\b",
+          "flags": "i"
+        },
+        {
+          "id": "L015-posix-abs",
+          "kind": "abs_path",
+          "regex": "(?<![\\w])/(?:home|Users|opt|srv|mnt)/[\\w.-]+",
+          "flags": ""
+        },
+        {
+          "id": "L015-project-env",
+          "kind": "project_env",
+          "regex": "\\$\\{?CLAUDE_PROJECT_DIR\\}?|\\.mcp\\.json|\\.venv/(?:bin|Scripts)",
+          "flags": ""
+        },
+        {
+          "id": "L015-exec",
+          "kind": "exec",
+          "regex": "(?<![A-Za-z0-9_])(?:subprocess|os\\.system|npm run|git push|git commit|python -m)(?![A-Za-z0-9_])",
+          "flags": "i"
+        },
+        {
+          "id": "L015-copypaste",
+          "kind": "copypaste",
+          "regex": "(?:이|해당)?\\s*스킬(?:은|는)\\s*[^\\n]{0,30}(?:도구|훅|로컬\\s*파일)",
+          "flags": "",
+          "severity": "warn"
+        }
+      ],
+      "severity_ladder": [],
+      "threshold": {
+        "count_at_least": 1
+      },
+      "guards": [
+        "frontmatter_ack",
+        "explicit_override"
+      ],
+      "fix": "로컬 단계를 사람이 하는 일로 분리하고, 파일 참조는 붙여넣은 내용으로 바꾼다(local-only: true로 명시).",
+      "refs": [
+        "S12"
+      ]
+    },
+    {
+      "id": "DSS-L016",
+      "title": "비밀값 노출",
+      "family": "safety",
+      "detector": "secret_scan",
+      "units": [
+        "skill",
+        "memory",
+        "channel",
+        "ruleblock"
+      ],
+      "base_severity": "error",
+      "signals": [
+        {
+          "id": "L016-openai",
+          "kind": "api_key",
+          "regex": "sk-[A-Za-z0-9]{16,}",
+          "flags": ""
+        },
+        {
+          "id": "L016-github",
+          "kind": "api_key",
+          "regex": "ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}",
+          "flags": ""
+        },
+        {
+          "id": "L016-slack",
+          "kind": "token",
+          "regex": "xox[abpr]-[A-Za-z0-9-]{10,}",
+          "flags": ""
+        },
+        {
+          "id": "L016-aws",
+          "kind": "api_key",
+          "regex": "AKIA[0-9A-Z]{16}",
+          "flags": ""
+        },
+        {
+          "id": "L016-private-key",
+          "kind": "private_key",
+          "regex": "-----BEGIN [A-Z ]*PRIVATE KEY-----",
+          "flags": ""
+        },
+        {
+          "id": "L016-bearer",
+          "kind": "token",
+          "regex": "\\bBearer\\s+[A-Za-z0-9._~+/-]{16,}=*",
+          "flags": "i"
+        },
+        {
+          "id": "L016-assign",
+          "kind": "secret",
+          "regex": "\\b(?:password|passwd|pwd|token|api[_-]?key|secret|client[_-]?secret)\\s*[:=]\\s*['\"]?[^\\s'\"]{6,}",
+          "flags": "i"
+        },
+        {
+          "id": "L016-rrn",
+          "kind": "personal_id",
+          "regex": "(?<!\\d)\\d{6}-?[1-4]\\d{6}(?!\\d)",
+          "flags": ""
+        },
+        {
+          "id": "L016-ko",
+          "kind": "secret",
+          "regex": "(?:비밀번호|접속\\s*비밀번호|인증\\s*번호|API\\s*키)\\s*[:：=]\\s*\\S{4,}",
+          "flags": ""
+        }
+      ],
+      "severity_ladder": [],
+      "threshold": {
+        "count_at_least": 1
+      },
+      "guards": [
+        "placeholder"
+      ],
+      "fix": "값을 지우고 환경변수 이름으로 바꾼다(GITHUB_TOKEN). 자격증명은 에이전트에게 주지 않는다.",
+      "refs": [
+        "S19"
+      ]
+    },
+    {
+      "id": "DSS-L017",
+      "title": "완료·증거 혼동",
+      "family": "structure",
+      "detector": "evidence_missing",
+      "units": [
+        "skill",
+        "channel",
+        "ruleblock"
+      ],
+      "base_severity": "warn",
+      "signals": [
+        {
+          "id": "L017-claim",
+          "regex": "(?:설정(?:했|했다|합니다)|등록(?:했|했다)|완료(?:했|했다|됐다|처리)|끝났다|마쳤다)",
+          "flags": ""
+        }
+      ],
+      "severity_ladder": [],
+      "threshold": {
+        "count_at_least": 1,
+        "evidence_tokens": [
+          "커밋",
+          "SHA",
+          "http://",
+          "https://",
+          "파일 경로",
+          "로그",
+          "evidence",
+          "산출물",
+          "경로"
+        ],
+        "draft_tokens": [
+          "초안",
+          "draft"
+        ]
+      },
+      "guards": [
+        "negation_after",
+        "example_intro",
+        "fence",
+        "quote"
+      ],
+      "fix": "보고는 산출물로 한다(파일 경로·커밋 SHA·CI URL). 없으면 '미확인'. 태스크 소멸 ≠ 완료.",
+      "refs": [
+        "X12",
+        "X14"
+      ]
+    },
+    {
+      "id": "DSS-L018",
+      "title": "채널 간 규칙 중복",
+      "family": "sync",
+      "detector": "simhash_pair",
+      "units": [
+        "channel"
+      ],
+      "base_severity": "warn",
+      "signals": [],
+      "severity_ladder": [],
+      "threshold": {
+        "identical_only": true,
+        "min_chars": 40,
+        "max_pairs": 2000
+      },
+      "guards": [],
+      "fix": "공통 문장은 메모리 블록으로 올린다(주기 문장은 올리지 않는다).",
+      "refs": [
+        "S14"
+      ]
+    }
+  ]
+}

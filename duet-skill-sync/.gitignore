@@ -1,0 +1,5 @@
+.duet-skill-sync/
+duet-bundle/
+reports/
+__pycache__/
+*.pyc
