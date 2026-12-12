@@ -41,7 +41,7 @@ def norm_key(path: Path) -> str:
 def is_reparse_point(st: os.stat_result) -> bool:
     if os.name != "nt":
         return False
-    return bool(getattr(st, "st_file_attributes", 0) & FILE_ATTRIBUTE_REPARSE_POINT)
+    return bool((getattr(st, "st_file_attributes", 0) or 0) & FILE_ATTRIBUTE_REPARSE_POINT)
 
 
 def is_within(root: Path, target: Path) -> bool:
@@ -204,7 +204,10 @@ def iter_files(root: Path, *, include: Sequence[str] = (), exclude: Sequence[str
         except OSError:
             yield Skip(_safe_rel(root, cur), SkipReason.UNREADABLE)
             continue
-        if is_reparse_point(st) or (not follow_symlinks and cur.is_symlink()):
+        is_sym = cur.is_symlink()
+        if (is_sym and (not follow_symlinks or not is_within(root, cur))) or (
+            not is_sym and is_reparse_point(st)
+        ):
             yield Skip(_safe_rel(root, cur), link_reason(cur))
             continue
         key = (st.st_dev, st.st_ino)
