@@ -300,7 +300,7 @@ class CollectTests(unittest.TestCase):
         os.chdir(self.tmp)
         try:
             with self.assertRaises(CfbError) as ctx:
-                self.run_collect(task, attempt, source="file", path=evidence_file)
+                self.run_collect(task, attempt, source="file", path="other.json")
         finally:
             os.chdir(cwd)
         self.assertEqual(ctx.exception.code, "CFB-E118")

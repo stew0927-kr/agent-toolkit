@@ -148,6 +148,7 @@ def run_local(config: Config, prompt: str, *, cwd: Path, capture: CapturePaths,
               timeout_sec: float | None = None) -> ExecOutcome:
     base_env = dict(os.environ) if env is None else dict(env)
     child = child_env(base_env, drop_names=[config.cloud.token_env])
+    child.setdefault("PYTHONIOENCODING", "utf-8")
     env_vals = env_values(config, base_env)
     argv, stdin_bytes = argv_for(config, prompt=prompt)
     capture.make()

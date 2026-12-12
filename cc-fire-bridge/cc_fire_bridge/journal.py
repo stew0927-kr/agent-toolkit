@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
@@ -38,7 +39,8 @@ class JournalClient:
         self.timeout_sec = float(timeout_sec or config.journal.timeout_sec)
 
     def _argv(self, args: Sequence[str], *, json_mode: bool = False) -> list[str]:
-        argv = [self.config.journal.command]
+        cmd = self.config.journal.command
+        argv = [sys.executable, cmd] if cmd.lower().endswith(".py") else [cmd]
         db = self.config.journal.db
         if db:
             argv += ["--db", str(Path(os.path.expanduser(db)))]

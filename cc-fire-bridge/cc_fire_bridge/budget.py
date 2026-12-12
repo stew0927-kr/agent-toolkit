@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
@@ -69,7 +70,8 @@ class BudgetClient:
 
     # ── 실행 ─────────────────────────────────────────────────────
     def _argv(self, args: Sequence[str]) -> list[str]:
-        argv = [self.config.budget.budgetctl]
+        cmd = self.config.budget.budgetctl
+        argv = [sys.executable, cmd] if cmd.lower().endswith(".py") else [cmd]
         db = self.config.budget.db
         if db:
             argv += ["--db", str(Path(os.path.expanduser(db)))]

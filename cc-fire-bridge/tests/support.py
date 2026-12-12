@@ -197,6 +197,10 @@ def init_ledger(config_path: Path, *, actor: str = "tester") -> Result:
 
 _FAKE_CLAUDE = '''#!/usr/bin/env python3
 import json, os, sys
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 prompt = sys.stdin.read() if sys.stdin is not None else ""
 {extra}
 exit_code = {exit_code}
@@ -233,8 +237,8 @@ def fake_claude(tmp: Path, *, exit_code: int = 0, stdout: str = "",
 
 _FAKE_BUDGET = '''#!/usr/bin/env python3
 import json, sys
-LOG = "__LOG__"
-MODE = "__MODE__"
+LOG = __LOG__
+MODE = __MODE__
 args = sys.argv[1:]
 with open(LOG, "a", encoding="utf-8") as fh:
     fh.write(json.dumps(args, ensure_ascii=False) + "\\n")
@@ -281,8 +285,8 @@ def fake_budgetctl(tmp: Path, *, mode: str = "ok", name: str = "fake_budgetctl.p
     path = Path(tmp) / name
     log = Path(tmp) / f"{name}.calls.jsonl"
     log.write_text("", encoding="utf-8")
-    path.write_text(_FAKE_BUDGET.replace("__LOG__", str(log))
-                    .replace("__MODE__", mode), encoding="utf-8")
+    path.write_text(_FAKE_BUDGET.replace("__LOG__", json.dumps(str(log)))
+                    .replace("__MODE__", json.dumps(mode)), encoding="utf-8")
     os.chmod(path, 0o755)
     return path
 
@@ -300,9 +304,9 @@ def budget_calls(script: Path) -> list[list[str]]:
 
 _FAKE_JOURNAL = '''#!/usr/bin/env python3
 import json, os, sys
-MODE = "__MODE__"
-STATE = "__STATE__"
-LOG = "__LOG__"
+MODE = __MODE__
+STATE = __STATE__
+LOG = __LOG__
 raw = [a for a in sys.argv[1:] if a != "--json"]
 with open(LOG, "a", encoding="utf-8") as fh:
     fh.write(json.dumps(raw, ensure_ascii=False) + "\\n")
@@ -356,9 +360,9 @@ def fake_journal(tmp: Path, *, mode: str = "ok", name: str = "fake_journal.py") 
     state.write_text("{}", encoding="utf-8")
     log = Path(tmp) / f"{name}.calls.jsonl"
     log.write_text("", encoding="utf-8")
-    path.write_text(_FAKE_JOURNAL.replace("__MODE__", mode)
-                    .replace("__STATE__", str(state))
-                    .replace("__LOG__", str(log)), encoding="utf-8")
+    path.write_text(_FAKE_JOURNAL.replace("__MODE__", json.dumps(mode))
+                    .replace("__STATE__", json.dumps(str(state)))
+                    .replace("__LOG__", json.dumps(str(log))), encoding="utf-8")
     os.chmod(path, 0o755)
     return path
 

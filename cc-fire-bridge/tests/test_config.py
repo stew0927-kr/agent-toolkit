@@ -130,7 +130,7 @@ class ConfigTests(unittest.TestCase):
                                          encoding="utf-8")
         found = find_config_path(str(explicit),
                                  env={"CFB_CONFIG": str(env_cfg)})
-        self.assertEqual(found, Path(explicit).resolve())
+        self.assertEqual(os.path.realpath(found), os.path.realpath(explicit))
 
     def test_cf16_actor_precedence(self):
         path = self.make("cf16", **{"bridge.actor": "from-config"})
