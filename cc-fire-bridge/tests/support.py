@@ -402,6 +402,7 @@ def start_fake_server(routes: Sequence[Mapping[str, Any]] | None = None,
             pass
 
     httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    httpd.daemon_threads = True
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
     _servers.append(httpd)
@@ -412,7 +413,9 @@ def stop_servers() -> None:
     while _servers:
         httpd = _servers.pop()
         try:
-            httpd.shutdown()
+            t = threading.Thread(target=httpd.shutdown, daemon=True)
+            t.start()
+            t.join(timeout=2.0)
             httpd.server_close()
         except Exception:
             pass

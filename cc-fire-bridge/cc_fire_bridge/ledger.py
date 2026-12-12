@@ -49,7 +49,9 @@ def connect(db: Path, *, readonly: bool = False, timeout_ms: int = 5000) -> sqli
     con.execute(f"PRAGMA busy_timeout={int(timeout_ms)}")
     con.execute("PRAGMA recursive_triggers=ON")
     if not readonly:
-        con.execute("PRAGMA journal_mode=WAL")
+        mode = con.execute("PRAGMA journal_mode").fetchone()[0]
+        if str(mode).lower() != "wal":
+            con.execute("PRAGMA journal_mode=WAL")
         con.execute("PRAGMA synchronous=NORMAL")
     return con
 

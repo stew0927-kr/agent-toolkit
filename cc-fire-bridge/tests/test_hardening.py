@@ -133,7 +133,8 @@ class HardeningTests(unittest.TestCase):
         for thread in threads:
             thread.start()
         for thread in threads:
-            thread.join()
+            thread.join(timeout=60)
+            self.assertFalse(thread.is_alive(), "hd08 thread hung")
         codes = sorted(result.code for result in results)
         self.assertEqual(codes, [0, 2], [r.out for r in results])
         blocked = [r for r in results if r.code == 2][0]
@@ -358,7 +359,8 @@ class HardeningTests(unittest.TestCase):
         for thread in threads:
             thread.start()
         for thread in threads:
-            thread.join()
+            thread.join(timeout=60)
+            self.assertFalse(thread.is_alive(), "hd22 thread hung")
         self.assertEqual(errors, [])
         with Ledger.open(config) as check:
             total = check.count_calls(task_id="TH-0", since_ms=0)[1]

@@ -93,6 +93,7 @@ class _Server:
         self.status = status
         self.body = body
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.httpd.daemon_threads = True
         self.port = self.httpd.server_address[1]
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
 
@@ -101,7 +102,9 @@ class _Server:
         return self
 
     def __exit__(self, *exc):
-        self.httpd.shutdown()
+        t = threading.Thread(target=self.httpd.shutdown, daemon=True)
+        t.start()
+        t.join(timeout=2.0)
         self.httpd.server_close()
 
 
