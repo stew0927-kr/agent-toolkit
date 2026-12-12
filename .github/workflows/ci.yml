@@ -2,7 +2,7 @@ name: ci
 
 # 모노레포 루트 CI.
 # - 바뀐 도구만 골라 테스트하고, 워크플로 자체·루트 파일·README 등 도구 밖 경로가 바뀌거나
-#   workflow_dispatch 이면 16개 도구를 전부 돌린다.
+#   workflow_dispatch 이면 17개 도구를 전부 돌린다.
 # - 각 도구는 폴더 = 프로그램이라 `working-directory: <도구>`에서 표준 unittest를 돌린다.
 #   (외부 패키지 0개 → actions/setup-python@v5 만 쓴다. pytest 설치는 하지 않는다.)
 
@@ -70,6 +70,7 @@ jobs:
               "compaction-gate",
               "fetch-sentry",
               "mem-intake",
+              "duet-skill-sync",
           ]
           out_path = os.environ["GITHUB_OUTPUT"]
           event = os.environ.get("EVENT_NAME", "")
@@ -96,7 +97,7 @@ jobs:
 
 
           if event == "workflow_dispatch":
-              emit(TOOLS, "workflow_dispatch → 전체 16개 도구")
+              emit(TOOLS, "workflow_dispatch → 전체 17개 도구")
 
           if event == "pull_request":
               if not base or not head:
@@ -259,6 +260,11 @@ jobs:
               python -m mem_intake selftest
               python -m mem_intake --db "$db" init
               python -m mem_intake --db "$db" doctor
+              ;;
+            duet-skill-sync)
+              python -m duet_skill_sync selftest
+              python -m duet_skill_sync --db "$db" init --root .
+              python -m duet_skill_sync --db "$db" doctor --root .
               ;;
             *)
               echo "unknown tool: ${{ matrix.tool }}" >&2
