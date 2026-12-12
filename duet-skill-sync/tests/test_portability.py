@@ -91,6 +91,8 @@ class PortabilityTests(unittest.TestCase):
 
     def test_pt08_case_duplicate(self):
         """`normcase` 비교로 대소문자만 다른 같은 이름을 한 번만 읽는다."""
+        if IS_WIN:
+            self.skipTest("case-insensitive filesystem cannot hold a.md and A.md together")
         root = support.temp_root() / "pt08"
         support.write(root, {"CLAUDE.md": support.BASE_CLAUDE,
                              "rules/refusals.md": support.BASE_REFUSALS,
@@ -139,7 +141,7 @@ class PortabilityTests(unittest.TestCase):
                                  "j", "## 하는 일\n- 정리한다.\n")})
         original_link = paths._is_link
         original_reason = paths.link_reason
-        target = str((root / ".claude" / "skills" / "j" / "SKILL.md"))
+        target = str(paths.canonical_root(root / ".claude" / "skills" / "j" / "SKILL.md"))
         paths._is_link = lambda p: str(p) == target or original_link(p)
         paths.link_reason = lambda p: (paths.SkipReason.REPARSE if str(p) == target
                                        else original_reason(p))

@@ -61,10 +61,11 @@ def rel_posix(root: Path, target: Path) -> str:
     if not is_within(root, target):
         raise InputError("DSS-E002", detail=str(target))
     # 판정은 norm_key(대소문자 무시)로, 표기는 **원문 그대로** 만든다(§5.1).
-    root_abs = os.path.abspath(str(root))
-    target_abs = os.path.abspath(str(target))
+    # Windows 8.3 short path(RUNNER~1 vs runneradmin) 통일을 위해 realpath를 사용한다.
+    root_real = os.path.realpath(os.path.abspath(str(root)))
+    target_real = os.path.realpath(os.path.abspath(str(target)))
     try:
-        rel = os.path.relpath(target_abs, root_abs)
+        rel = os.path.relpath(target_real, root_real)
     except ValueError as exc:  # 다른 드라이브
         raise InputError("DSS-E002", detail=str(target)) from exc
     rel = rel.replace(os.sep, "/").replace("\\", "/")
@@ -105,6 +106,8 @@ def _is_link(path: Path) -> bool:
 
 
 def link_reason(path: Path) -> SkipReason:
+    if path.is_symlink():
+        return SkipReason.SYMLINK_OUT
     try:
         st = os.lstat(str(path))
     except OSError:
