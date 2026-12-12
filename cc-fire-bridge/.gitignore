@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+build/
+dist/
+# 이 도구가 만드는 것(저장소에 커밋하지 않는다)
+.cc-fire-bridge/
+*.db
+*.db-wal
+*.db-shm
+chain.anchor
+evidence/
+attempts/

@@ -1,0 +1,59 @@
+# cc-fire-bridge 설정 예시. 이 파일을 작업 디렉터리에 bridge.toml로 복사한다.
+# 비밀값은 쓰지 않는다 — 환경변수 이름만.
+
+[bridge]
+version = 1
+default_mode = "local"
+reconcile_after_min = 20
+actor = ""
+
+[repo]
+path = "C:/work/repos/control-room"
+allow_dirty = false
+
+[ledger]
+dir = ".cfb"
+db = "ledger.db"
+
+[executor.local]
+command = "claude"
+args = ["-p", "--output-format", "json"]
+prompt_arg = false
+timeout_sec = 900
+model = ""
+
+[executor.cloud]
+base_url = "https://api.claude.ai"
+routine_id = ""
+token_env = "CFB_CLOUD_TOKEN"
+research_preview = true
+anthropic_beta = ""
+timeout_sec = 60
+allow_insecure_loopback = false
+body_extra_json = ""
+
+[limits]
+per_task_per_hour = 30
+per_account_per_hour = 100
+window_sec = 3600
+
+[budget]
+enabled = true
+budgetctl = "budgetctl"
+db = "~/.budgetctl/ledger.db"
+model = "free-local"
+hard_cap_usd = "5.00"
+ttl_sec = 300
+settle_estimate = true
+
+[journal]
+enabled = false
+command = "run-journal"
+db = ""
+required = false
+run_prefix = "cfb"
+timeout_sec = 20
+
+[redaction]
+extra_patterns = []
+max_capture_bytes = 1048576

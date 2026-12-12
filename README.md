@@ -26,10 +26,11 @@
 | [`fetch-sentry/`](fetch-sentry/README.md) | 웹 수집 0건·빈 본문·리다이렉트/인코딩 드리프트·SSRF·robots 계약 위반을 2단 판정과 SQLite 원장으로 감시 | `python -m unittest discover -s tests` (441) |
 | [`mem-intake/`](mem-intake/README.md) | 장기 기억 쓰기 입구의 3문 거부·SimHash 중복/드리프트 판정·SQLite `mi-chain/1` 원장·`bridge-mem` 내보내기 게이트 | `python -m unittest discover -s tests` (388) |
 | [`duet-skill-sync/`](duet-skill-sync/README.md) | 로컬 `CLAUDE.md`·스킬·`duet.yaml`을 18규칙 린트·보안 리다크션·SQLite `dss-chain/1` 원장으로 검증해 `claude.ai`/채널/Pickle/Muse용 패키지로 내보내고 드리프트 추적 | `python -m unittest discover -s tests` (430) |
+| [`cc-fire-bridge/`](cc-fire-bridge/README.md) | `control-room` 작업과 Claude Code 실행기(로컬 `claude -p` · 클라우드 `/fire`)를 멱등키·승인 게이트·SQLite 원장·`evidence.json`으로 연결 | `python -m unittest discover -s tests` (400) |
 
-각 폴더에는 `README.md`(사용법), `docs/PLAN.md`(설계 정본), `bin/`(POSIX·Windows 실행 래퍼), `tests/`(표준 unittest), 필요하면 `docs/ARCHITECTURE.md`·`evals/`·`reports/`(설계 해설·실측 산출물)가 그대로 들어 있습니다. `docs/ARCHITECTURE.md`는 17개 중 15개에 있습니다(`budgetctl`·`stream-guard`는 `docs/PLAN.md`가 정본).
+각 폴더에는 `README.md`(사용법), `docs/PLAN.md`(설계 정본), `bin/`(POSIX·Windows 실행 래퍼), `tests/`(표준 unittest), 필요하면 `docs/ARCHITECTURE.md`·`evals/`·`reports/`(설계 해설·실측 산출물)가 그대로 들어 있습니다. `docs/ARCHITECTURE.md`는 18개 중 16개에 있습니다(`budgetctl`·`stream-guard`는 `docs/PLAN.md`가 정본).
 
-17개 모두 `--version`을 받습니다(`budgetctl`은 `version` 서브커맨드도 같은 값을 냅니다). 표의 테스트 수는 이 저장소에서 마지막으로 돌린 `python -m unittest discover -s tests`가 보고하는 개수입니다.
+18개 모두 `--version`을 받습니다(`budgetctl`은 `version` 서브커맨드도 같은 값을 냅니다). 표의 테스트 수는 이 저장소에서 마지막으로 돌린 `python -m unittest discover -s tests`가 보고하는 개수입니다.
 
 이관을 기다리는 도구는 이제 없습니다. 새 도구가 생기면 위 표와 같은 모양(폴더 = 도구 이름, `README.md` + `tests/` + `docs/`)으로 추가합니다.
 

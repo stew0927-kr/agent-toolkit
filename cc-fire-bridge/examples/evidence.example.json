@@ -1,0 +1,101 @@
+{
+  "schema": "cfb-evidence/1",
+  "generated_at": "2026-12-12T13:05:04.512Z",
+  "tool": {
+    "name": "cc-fire-bridge",
+    "version": "0.1.0",
+    "schema_version": 1
+  },
+  "attempt_id": "att-3f9c1a20b7d84e5c9a01",
+  "attempt_seq": 1,
+  "task_id": "CR-2026-0121",
+  "task_title": "nightly-radar 크래시 원인 1건 수정",
+  "mode": "local",
+  "status": "collected",
+  "idem_key": "9d1f000000000000000000000000000000000000000000000000000000000000",
+  "repo": {
+    "root_id": "5b1e0c9a7f2d3b46",
+    "path": "C:/work/repos/control-room",
+    "head": "4c1f0ab000000000000000000000000000000000",
+    "dirty": false
+  },
+  "approval": {
+    "present": true,
+    "hash": "a1b2000000000000000000000000000000000000000000000000000000000000",
+    "expires_at": "2026-12-12T14:02:11.000Z"
+  },
+  "timing": {
+    "created_at": "2026-12-12T12:58:30.100Z",
+    "started_at": "2026-12-12T12:58:30.140Z",
+    "finished_at": "2026-12-12T13:05:04.480Z",
+    "duration_ms": 394340
+  },
+  "executor": {
+    "command": "claude",
+    "argv_sha256": "1c9a000000000000000000000000000000000000000000000000000000000000",
+    "exit_code": 0,
+    "session_id": "ses_01H",
+    "session_url": null,
+    "timed_out": false,
+    "killed": false
+  },
+  "cost": {
+    "total_micros": 412300,
+    "usd": "0.4123",
+    "source": "headless_json"
+  },
+  "acceptance": {
+    "overall": "unverified",
+    "results": [
+      {
+        "id": "AC1",
+        "verdict": "pass",
+        "detail": "README.md:1곳 일치"
+      },
+      {
+        "id": "AC2",
+        "verdict": "pass",
+        "detail": "sha256 6c1f→9a02"
+      },
+      {
+        "id": "AC3",
+        "verdict": "pass",
+        "detail": "파일 있음"
+      },
+      {
+        "id": "AC4",
+        "verdict": "fail",
+        "detail": "결과 요약에 '타임아웃' 없음"
+      },
+      {
+        "id": "AC5",
+        "verdict": "unverified",
+        "detail": "수동 확인 항목"
+      }
+    ]
+  },
+  "budget": {
+    "reservation_id": "res_1",
+    "est_micros": 800000,
+    "settled": true,
+    "settled_micros": 412300
+  },
+  "artifacts": {
+    "prompt_sha256": "77aa000000000000000000000000000000000000000000000000000000000000",
+    "stdout_sha256": "b10c000000000000000000000000000000000000000000000000000000000000",
+    "stderr_sha256": "e3f2000000000000000000000000000000000000000000000000000000000000",
+    "stdout_bytes": 20481,
+    "stderr_bytes": 0,
+    "result_excerpt": "원인은 재시도 루프의 …"
+  },
+  "safety": {
+    "redactions": 2,
+    "controls_removed": 5,
+    "osc_neutralized": 0,
+    "env_secret_matches": 0
+  },
+  "warnings": [
+    "CFB-W003"
+  ],
+  "error": null
+}

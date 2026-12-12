@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cc-fire-bridge"
+version = "0.1.0"
+description = "control-room task to Claude Code executor adapter: local headless / cloud fire, with microUSD evidence ledger (stdlib only)"
+requires-python = ">=3.10"
+dependencies = []
+readme = "README.md"
+keywords = ["agent", "claude-code", "headless", "fire", "evidence", "sqlite", "stdlib", "idempotency"]
+
+[project.scripts]
+cc-fire-bridge = "cc_fire_bridge.cli:main"
+
+[tool.setuptools]
+packages = ["cc_fire_bridge"]

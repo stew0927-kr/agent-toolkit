@@ -1,0 +1,23 @@
+{
+  "schema": "cfb-task/1",
+  "task_id": "CR-2026-0121",
+  "title": "nightly-radar 크래시 원인 1건 수정",
+  "prompt": "repos/morning-radar의 daily-radar 워크플로가 12/11부터 0건으로 끝난다. 원인을 찾아 최소 수정을 넣고, 테스트를 추가하라. 커밋은 만들지 마라.",
+  "acceptance_criteria": [
+    {"id": "AC1", "text": "원인을 README에 한 문단으로 적었다",
+     "check": {"kind": "grep", "path": "README.md", "pattern": "0건", "min_matches": 1}},
+    {"id": "AC2", "text": "수정 파일이 실제로 바뀌었다",
+     "check": {"kind": "file_changed", "path": "morning_radar/collect.py"}},
+    {"id": "AC3", "text": "테스트 파일이 생겼다",
+     "check": {"kind": "file_exists", "path": "tests/test_collect_retry.py"}},
+    {"id": "AC4", "text": "결과 요약에 원인 키워드가 있다",
+     "check": {"kind": "result_contains", "value": "타임아웃"}},
+    {"id": "AC5", "text": "워크플로 문구가 읽기 좋다(사람 확인)",
+     "check": {"kind": "manual"}}
+  ],
+  "forbidden_tags": ["delete"],
+  "repo_head": "",
+  "max_cost_usd": "0.80",
+  "mode": "",
+  "notes": "커밋·푸시 금지"
+}
