@@ -40,7 +40,7 @@ class Result:
 
 def run_cli(argv: Sequence[str], *, env: Mapping[str, str] | None = None,
             cwd: Path | None = None, stdin: str | None = None,
-            timeout: float = 120) -> Result:
+            timeout: float = 45) -> Result:
     full_env = dict(os.environ)
     full_env["PYTHONPATH"] = str(PKG_PARENT) + (
         os.pathsep + full_env["PYTHONPATH"] if full_env.get("PYTHONPATH") else "")

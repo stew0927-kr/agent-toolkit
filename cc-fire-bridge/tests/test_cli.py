@@ -224,7 +224,7 @@ class CliTests(unittest.TestCase):
     def test_cl22_selftest_without_config(self):
         empty = self.tmp / "empty"
         empty.mkdir()
-        result = support.run_cli(["selftest", "--json"], cwd=empty, timeout=300)
+        result = support.run_cli(["selftest", "--json"], cwd=empty, timeout=90)
         self.assertEqual(result.code, 0, result.err)
         self.assertEqual(result.payload()["failed"], 0)
 
