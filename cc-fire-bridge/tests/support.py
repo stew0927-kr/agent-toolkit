@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import faulthandler
 import json
 import os
 import subprocess
 import sys
 import threading
 import time
-
-if os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true":
-    faulthandler.dump_traceback_later(120, exit=True)
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path

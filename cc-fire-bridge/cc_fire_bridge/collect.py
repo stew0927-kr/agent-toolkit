@@ -173,7 +173,7 @@ def _grep_file(path: Path, pattern, min_matches: int, deadline: float,
     try:
         with open(path, "rb") as fh:
             for raw in fh:
-                if time.monotonic() > file_deadline or time.monotonic() > deadline:
+                if time.monotonic() >= file_deadline or time.monotonic() >= deadline:
                     return matches, True
                 line = raw[:MAX_LINE_BYTES].decode("utf-8", errors="replace")
                 if pattern.search(line):
@@ -216,7 +216,7 @@ def _check_grep(root: Path, check, result: dict) -> CriterionResult:
     scanned = 0
     truncated = False
     for file_path in files:
-        if time.monotonic() > deadline:
+        if time.monotonic() >= deadline:
             truncated = True
             break
         try:
