@@ -27,10 +27,11 @@
 | [`mem-intake/`](mem-intake/README.md) | 장기 기억 쓰기 입구의 3문 거부·SimHash 중복/드리프트 판정·SQLite `mi-chain/1` 원장·`bridge-mem` 내보내기 게이트 | `python -m unittest discover -s tests` (388) |
 | [`duet-skill-sync/`](duet-skill-sync/README.md) | 로컬 `CLAUDE.md`·스킬·`duet.yaml`을 18규칙 린트·보안 리다크션·SQLite `dss-chain/1` 원장으로 검증해 `claude.ai`/채널/Pickle/Muse용 패키지로 내보내고 드리프트 추적 | `python -m unittest discover -s tests` (430) |
 | [`cc-fire-bridge/`](cc-fire-bridge/README.md) | `control-room` 작업과 Claude Code 실행기(로컬 `claude -p` · 클라우드 `/fire`)를 멱등키·승인 게이트·SQLite 원장·`evidence.json`으로 연결 | `python -m unittest discover -s tests` (400) |
+| [`quota-pool-guard/`](quota-pool-guard/README.md) | 5시간·주간 구독 쿼터를 풀(`cc-interactive`·`cc-headless`·`duet-brief`·`duet-routine`)별로 배분·판정하고 만료 시각 있는 임시 동결로 한도 소진을 막는 가드 | `python -m unittest discover -s tests` (360) |
 
-각 폴더에는 `README.md`(사용법), `docs/PLAN.md`(설계 정본), `bin/`(POSIX·Windows 실행 래퍼), `tests/`(표준 unittest), 필요하면 `docs/ARCHITECTURE.md`·`evals/`·`reports/`(설계 해설·실측 산출물)가 그대로 들어 있습니다. `docs/ARCHITECTURE.md`는 18개 중 16개에 있습니다(`budgetctl`·`stream-guard`는 `docs/PLAN.md`가 정본).
+각 폴더에는 `README.md`(사용법), `docs/PLAN.md`(설계 정본), `bin/`(POSIX·Windows 실행 래퍼), `tests/`(표준 unittest), 필요하면 `docs/ARCHITECTURE.md`·`evals/`·`reports/`(설계 해설·실측 산출물)가 그대로 들어 있습니다. `docs/ARCHITECTURE.md`는 19개 중 17개에 있습니다(`budgetctl`·`stream-guard`는 `docs/PLAN.md`가 정본).
 
-18개 모두 `--version`을 받습니다(`budgetctl`은 `version` 서브커맨드도 같은 값을 냅니다). 표의 테스트 수는 이 저장소에서 마지막으로 돌린 `python -m unittest discover -s tests`가 보고하는 개수입니다.
+19개 모두 `--version`을 받습니다(`budgetctl`은 `version` 서브커맨드도 같은 값을 냅니다). 표의 테스트 수는 이 저장소에서 마지막으로 돌린 `python -m unittest discover -s tests`가 보고하는 개수입니다.
 
 이관을 기다리는 도구는 이제 없습니다. 새 도구가 생기면 위 표와 같은 모양(폴더 = 도구 이름, `README.md` + `tests/` + `docs/`)으로 추가합니다.
 
@@ -49,10 +50,10 @@ python -m cron_guard --help
 
 ## CI
 
-루트 워크플로 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 하나가 16개 도구를 모두 검사합니다.
+루트 워크플로 [`.github/workflows/ci.yml`](.github/workflows/ci.yml) 하나가 19개 도구를 모두 검사합니다.
 
 - **바뀐 도구만** 돕니다. `push`(`main`)·`pull_request`(`main`)에서는 직전 커밋(또는 PR base)과의 diff를 보고 바뀐 도구 폴더만 매트릭스에 넣습니다.
-- 워크플로 자신·루트 `README.md`처럼 **도구 밖 경로**가 바뀌거나, 비교할 base가 없거나, `workflow_dispatch`로 직접 돌리면 **16개 도구 전부**를 돌립니다.
+- 워크플로 자신·루트 `README.md`처럼 **도구 밖 경로**가 바뀌거나, 비교할 base가 없거나, `workflow_dispatch`로 직접 돌리면 **19개 도구 전부**를 돌립니다.
 - 각 도구는 `working-directory: <도구>`에서 `python -m unittest discover -s tests`(circuit-guard만 `-t .`)를 돌리고, selftest/doctor가 있는 도구는 그것까지 돌립니다: cron-guard `init`+`check`, agent-hooks `simulate`, merge-gate `eval`, output-guard·exec-critic·prefix-guard(doctor 포함) `selftest`, circuit-guard `selftest`+`doctor`, run-journal·bridge-mem·hobble-audit·compaction-gate·fetch-sentry·mem-intake `selftest`+`init`+`doctor`, stream-guard `selftest`+`doctor`, budgetctl `init`+`doctor`+`selftest`. py-codegraph는 selftest 진입점이 없어 unittest만 돕니다.
 - OS는 `ubuntu-latest`와 `windows-latest`, 파이썬은 3.12 하나입니다. 외부 패키지가 0개라 `actions/setup-python@v5`만 쓰고 pytest 설치는 하지 않습니다.
 - 모노레포로 합치기 전 각 도구 폴더에 있던 `<도구>/.github/workflows/`는 GitHub이 루트만 읽으므로 실행되지 않는 중복이라 지웠습니다(이력에는 남아 있음).
