@@ -2,7 +2,7 @@ name: ci
 
 # 모노레포 루트 CI.
 # - 바뀐 도구만 골라 테스트하고, 워크플로 자체·루트 파일·README 등 도구 밖 경로가 바뀌거나
-#   workflow_dispatch 이면 18개 도구를 전부 돌린다.
+#   workflow_dispatch 이면 19개 도구를 전부 돌린다.
 # - 각 도구는 폴더 = 프로그램이라 `working-directory: <도구>`에서 표준 unittest를 돌린다.
 #   (외부 패키지 0개 → actions/setup-python@v5 만 쓴다. pytest 설치는 하지 않는다.)
 
@@ -72,6 +72,7 @@ jobs:
               "mem-intake",
               "duet-skill-sync",
               "cc-fire-bridge",
+              "quota-pool-guard",
           ]
           out_path = os.environ["GITHUB_OUTPUT"]
           event = os.environ.get("EVENT_NAME", "")
@@ -269,6 +270,12 @@ jobs:
               ;;
             cc-fire-bridge)
               python -m cc_fire_bridge selftest --json
+              ;;
+            quota-pool-guard)
+              python -m quota_pool_guard selftest
+              python -m quota_pool_guard --db "$db" init
+              python -m quota_pool_guard --db "$db" snapshot --weekly 10 --session 10
+              python -m quota_pool_guard --db "$db" doctor
               ;;
             *)
               echo "unknown tool: ${{ matrix.tool }}" >&2
