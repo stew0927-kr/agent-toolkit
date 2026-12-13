@@ -25,6 +25,52 @@ except ImportError:  # pragma: no cover - 파이썬 3.9 미만은 대상 아님
 UTC = _dt.timezone.utc
 _DATE_ONLY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
+_FIXED_ZONES: dict[str, int] = {
+    "UTC": 0,
+    "Etc/UTC": 0,
+    "GMT": 0,
+    "Asia/Seoul": 9 * 3600,
+    "Asia/Tokyo": 9 * 3600,
+    "Asia/Shanghai": 8 * 3600,
+    "Asia/Singapore": 8 * 3600,
+}
+
+
+class _UsEasternFallback(_dt.tzinfo):
+    """Windows 등 시스템 tzdata가 없을 때의 America/New_York DST 폴백."""
+
+    _STD = _dt.timedelta(hours=-5)
+    _DST = _dt.timedelta(hours=1)
+
+    @staticmethod
+    def _nth_sunday(year: int, month: int, nth: int) -> _dt.date:
+        first = _dt.date(year, month, 1)
+        offset = (6 - first.weekday()) % 7
+        return first + _dt.timedelta(days=offset + (nth - 1) * 7)
+
+    def _is_dst(self, dt: _dt.datetime | None) -> bool:
+        if dt is None:
+            return False
+        start = _dt.datetime.combine(self._nth_sunday(dt.year, 3, 2), _dt.time(2, 0))
+        end = _dt.datetime.combine(self._nth_sunday(dt.year, 11, 1), _dt.time(2, 0))
+        naive = dt.replace(tzinfo=None)
+        return start <= naive < end
+
+    def utcoffset(self, dt: _dt.datetime | None) -> _dt.timedelta:
+        return self._STD + (self._DST if self._is_dst(dt) else _dt.timedelta(0))
+
+    def dst(self, dt: _dt.datetime | None) -> _dt.timedelta:
+        return self._DST if self._is_dst(dt) else _dt.timedelta(0)
+
+    def tzname(self, dt: _dt.datetime | None) -> str:
+        return "EDT" if self._is_dst(dt) else "EST"
+
+
+_FALLBACK_ZONES: dict[str, _dt.tzinfo] = {
+    **{k: _dt.timezone(_dt.timedelta(seconds=v), k) for k, v in _FIXED_ZONES.items()},
+    "America/New_York": _UsEasternFallback(),
+}
+
 
 def system_tz() -> _dt.tzinfo:
     """시스템 고정 오프셋(초기 tz DB가 없을 때의 대체)."""
@@ -46,6 +92,8 @@ def tz_for(
                 return ZoneInfo(name), ()
             except (ZoneInfoNotFoundError, ValueError, KeyError, OSError):
                 pass
+        if name in _FALLBACK_ZONES:
+            return _FALLBACK_ZONES[name], ()
     if utc_offset_minutes is not None:
         return _dt.timezone(_dt.timedelta(minutes=int(utc_offset_minutes))), ("QPG-W017",)
     if allow_system_local:
