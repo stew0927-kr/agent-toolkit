@@ -89,7 +89,10 @@ class PortabilityTest(LedgerTest):
         real = self.tmp / "real.jsonl"
         real.write_text("{}\n", encoding="utf-8", newline="\n")
         link = self.tmp / "link.jsonl"
-        os.symlink(real, link)
+        try:
+            os.symlink(real, link)
+        except (OSError, NotImplementedError):
+            self.skipTest("심볼릭 링크를 만들 수 없는 환경")
         with self.assertRaises(InputError) as caught:
             seal(link)
         self.assertEqual(caught.exception.code, "QPG-E311")

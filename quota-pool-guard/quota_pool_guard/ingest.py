@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import stat
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -72,27 +73,39 @@ def seal(
     must_exist: bool = True,
     allow_dir: bool = False,
 ) -> Path:
-    """경로 봉인(§12.1 T5·§12.4). 심링크 검사는 `realpath` **전에** 한다."""
+    """경로 봉인(§12.1 T5·§12.4). 심링크 검사는 `realpath` **전에** 한다.
+
+    정규 파일만 받는다: FIFO·소켓·장치를 열면 읽기가 영원히 불록되므로(실측:
+    `snapshot --ingest ... --path <fifo>`가 죽지 않았다) `QPG-E309`로 거부한다.
+    길이 상한(`QPG-E323`)은 파일시스템 호출 **전에** 본다(ENAMETOOLONG이
+    `QPG-E703` 내부 오류로 새는 것을 막는다).
+    """
     raw = Path(str(path)).expanduser()
+    raw_text = str(raw)
+    if len(raw_text) > 1024:
+        raise InputError(code="QPG-E323", detail=f"{len(raw_text)}자")
     if not raw.is_absolute():
         raw = Path(os.getcwd()) / raw
-    if raw.is_symlink() and not allow_symlink:
-        raise InputError(code="QPG-E311", detail=str(raw))
     try:
+        if raw.is_symlink() and not allow_symlink:
+            raise InputError(code="QPG-E311", detail=str(raw))
         real = Path(os.path.realpath(raw))
-    except OSError:
-        real = raw
+    except OSError as exc:
+        raise InputError(code="QPG-E308", detail=str(exc)) from None
     if must_exist and not real.exists():
         raise InputError(code="QPG-E308", detail=str(real))
-    if real.exists() and real.is_dir() and not allow_dir:
-        raise InputError(code="QPG-E309", detail=str(real))
-    if real.exists() and real.is_file():
+    if real.exists():
         try:
-            size = real.stat().st_size
-        except OSError:
-            size = 0
-        if size > max_bytes:
-            raise InputError(code="QPG-E310", detail=f"{size} bytes > {max_bytes}")
+            info = real.stat()
+        except OSError as exc:
+            raise InputError(code="QPG-E308", detail=str(exc)) from None
+        if stat.S_ISDIR(info.st_mode):
+            if not allow_dir:
+                raise InputError(code="QPG-E309", detail=str(real))
+        elif not stat.S_ISREG(info.st_mode):
+            raise InputError(code="QPG-E309", detail=str(real))
+        elif info.st_size > max_bytes:
+            raise InputError(code="QPG-E310", detail=f"{info.st_size} bytes > {max_bytes}")
     if len(str(real)) > 1024:
         raise InputError(code="QPG-E323", detail=f"{len(str(real))}자")
     return real

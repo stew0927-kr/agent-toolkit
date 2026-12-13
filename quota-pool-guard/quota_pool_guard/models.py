@@ -860,7 +860,7 @@ class FreezeEffect:
 class FreezeResult:
     hold: Hold
     effects: tuple[FreezeEffect, ...]
-    journal: tuple[str, str, str]
+    journal: tuple[str, ...]
     dry_run: bool
     warnings: tuple[str, ...] = ()
     created: bool = True

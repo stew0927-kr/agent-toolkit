@@ -187,11 +187,14 @@ class FreezeTest(LedgerTest):
         hold = Hold("a" * 32, "duet-brief", "manual", self.now, self.now + 60,
                     "테스트 동결 사유", "local-user", None, {})
         lines = journal_lines(hold)
-        self.assertEqual(len(lines), 3)
-        self.assertIn("run-journal step", lines[0])
-        self.assertIn("run-journal intent", lines[1])
-        self.assertIn("run-journal complete", lines[2])
-        self.assertIn(f'qpg:{hold.hold_id}', lines[0])
+        # 실측(run-journal CLI): `step`은 `start`가 만든 run에서만 동작하므로 첫 줄이 start다.
+        self.assertEqual(len(lines), 4)
+        self.assertIn("run-journal start", lines[0])
+        self.assertIn("--steps freeze:duet-brief", lines[0])
+        self.assertIn("run-journal step", lines[1])
+        self.assertIn("run-journal intent", lines[2])
+        self.assertIn("run-journal complete", lines[3])
+        self.assertIn(f'qpg:{hold.hold_id}', lines[1])
 
     def test_f18_scope_immutable(self) -> None:
         ledger = self.open_ledger()

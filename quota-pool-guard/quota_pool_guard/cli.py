@@ -30,6 +30,8 @@ from .jsonio import (
     envelope,
     normalize_warnings,
     one_line,
+    redact,
+    sanitize,
     write_line,
 )
 from .ledger import QpgLedger
@@ -245,7 +247,7 @@ def _guard_out_path(out: str | None, *, config: Config, db_path: Path,
 
 def _write_out(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8", newline="\n")
+    path.write_text(sanitize(text), encoding="utf-8", newline="\n")
 
 
 # --- 명령 구현 --------------------------------------------------------
@@ -523,7 +525,8 @@ def _cmd_freeze(ctx: _Context, args: argparse.Namespace) -> tuple[Any, int]:
     )
     for index, effect in enumerate(result.effects, start=1):
         write_line(f"  [{index}] {effect.command}")
-    write_line(f"  journal: {result.journal[0]}")
+    for line in result.journal:
+        write_line(f"  journal: {line}")
     for warning in result.warnings:
         write_line(f"  ! {warning}", sys.stderr)
     return data, 0
@@ -745,11 +748,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             traceback.print_exc()
         if json_mode:
             emit_envelope(
-                envelope(command or "", data=None, error=exc.to_dict(), ok=False,
+                envelope(command or "", data=None, error=_error_payload(exc), ok=False,
                          warnings=[w for w in [exc.code] if w.startswith("QPG-W")])
             )
         else:
-            write_line(str(exc), sys.stderr)
+            write_line(redact(one_line(str(exc))), sys.stderr)
         return exit_code_of(exc)
     except Exception as exc:  # 예상하지 못한 오류
         if verbose:
@@ -758,9 +761,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             traceback.print_exc()
         error = QpgError(code="QPG-E703", detail=f"{type(exc).__name__}: {exc}")
         if json_mode:
-            emit_envelope(envelope(command or "", data=None, error=error.to_dict(), ok=False))
+            emit_envelope(envelope(command or "", data=None, error=_error_payload(error), ok=False))
         else:
-            write_line(str(error), sys.stderr)
+            write_line(redact(one_line(str(error))), sys.stderr)
         return int(ExitCode.INTERNAL)
 
 
@@ -769,6 +772,15 @@ def exit_code_of(exc: QpgError) -> int:
     if isinstance(code, int) and code >= 0:
         return code
     return exit_for(exc.code)
+
+
+def _error_payload(exc: QpgError) -> dict[str, Any]:
+    """§11: `{detail}`은 리다크션·제어문자 정리 후 값."""
+    payload = exc.to_dict()
+    for key, value in list(payload.items()):
+        if isinstance(value, str):
+            payload[key] = redact(one_line(value, limit=1000))
+    return payload
 
 
 def _collect_warnings(data: Any) -> list[str]:

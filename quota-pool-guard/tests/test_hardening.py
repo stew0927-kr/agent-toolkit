@@ -69,7 +69,10 @@ class HardeningTest(LedgerTest):
              "ts": "2026-12-14T03:00:00Z", "lost": 0},
         ])
         link = self.tmp / "link.jsonl"
-        os.symlink(real, link)
+        try:
+            os.symlink(real, link)
+        except (OSError, NotImplementedError):
+            self.skipTest("심볼릭 링크를 만들 수 없는 환경")
         with self.assertRaises(InputError) as caught:
             ledger.ingest("prefix-guard", path=link)
         self.assertEqual(caught.exception.code, "QPG-E311")

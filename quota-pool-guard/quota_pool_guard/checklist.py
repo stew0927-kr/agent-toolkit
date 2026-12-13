@@ -35,9 +35,10 @@ def _duet_command(hold: Hold) -> str:
     )
 
 
-def _headless_command(hold: Hold) -> str:
+def _headless_command(hold: Hold, qpg_cmd: str) -> str:
+    """인쇄된 명령이 그대로 실행 가능해야 한다(실행 파일 이름은 `qpg_cmd` 하나로 통일)."""
     return (
-        f"qpg check --pool cc-headless  # exit 3 이면 이 호출은 실행하지 않는다 "
+        f"{qpg_cmd} check --pool cc-headless  # exit 3 이면 이 호출은 실행하지 않는다 "
         f"(hold {hold.hold_id})"
     )
 
@@ -81,7 +82,9 @@ def build(
                 "cron-guard", job_id, "disable", _cron_command(hold, job_id, cron_guard_db)
             )
         elif tool == "cc-headless":
-            effect = FreezeEffect("cc-headless", hold.pool, "pause", _headless_command(hold))
+            effect = FreezeEffect(
+                "cc-headless", hold.pool, "pause", _headless_command(hold, qpg_cmd)
+            )
         elif tool == "manual":
             step = journal_lines(hold)[0]
             effect = FreezeEffect("run-journal", routine_id, "journal", step)
@@ -133,20 +136,28 @@ def build_release(
         prefix = "circuit-guard"
         if circuit_db:
             prefix = f"circuit-guard --db {circuit_db}"
+        # circuit-guard `reset`는 `--reason`을 받지 않는다(실측: unrecognized arguments).
+        # `freeze_effects.action`의 허용값에 reset이 없어 action은 trip으로 남긴다.
         effects.append(
             FreezeEffect("circuit-guard", disable_breaker, "trip",
-                         f'{prefix} reset {disable_breaker} --reason "QPG unfreeze {hold.hold_id}"')
+                         f"{prefix} reset {disable_breaker}")
         )
     effects.sort(key=lambda effect: (effect.target_tool, effect.target_id, effect.action))
     return tuple(effects)
 
 
-def journal_lines(hold: Hold, *, run_prefix: str = "freeze") -> tuple[str, str, str]:
-    """run-journal 3줄(출력만 — §8.5)."""
+def journal_lines(hold: Hold, *, run_prefix: str = "freeze") -> tuple[str, str, str, str]:
+    """run-journal 4줄(출력만 — §8.5).
+
+    실측(run-journal README·CLI): `step`은 **`start`가 만든 run**에서만 동작하고
+    (`start` 없이 `step` → exit 5 NOT_FOUND), `<T>`는 `intent`가 아니라 **`step` 출력의
+    token**이다. 그래서 첫 줄이 `start`다(v1.1의 "3줄"은 실행되지 않았다).
+    """
     run = f"{run_prefix}-{hold.hold_id}"
     step = f"{run_prefix}:{hold.pool}"
     key = f"qpg:{hold.hold_id}"
     return (
+        f"run-journal start    --run {run} --steps {step}",
         f'run-journal step     --run {run} --step {step} --key "{key}"',
         f'run-journal intent   --run {run} --step {step} --token <T> --external-key "{key}"',
         f'run-journal complete --run {run} --step {step} --token <T> --effect applied'

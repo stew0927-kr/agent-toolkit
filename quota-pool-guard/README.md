@@ -108,13 +108,15 @@ python -m quota_pool_guard report --format md
 
 ## 실측
 
-- `python -m unittest discover -s tests` → **348 tests OK**(20파일, 표준 unittest, 네트워크 0,
+- `python -m unittest discover -s tests` → **360 tests OK**(21파일, 표준 unittest, 네트워크 0,
   `ResourceWarning` 0).
 - `python -m quota_pool_guard selftest` → **12/12 PASS**.
 - `python -m quota_pool_guard doctor` → 새 원장에서는 `ok 20 · warn 1(D20: 주간 스냅샷 없음) ·
   fail 0`(exit 1, 의도). `snapshot`을 한 번 넣으면 exit 0.
 - Windows/Linux 동일: `newline="\n"`, `pathlib` + `realpath`, `.cmd` 런처(`-X utf8`),
   `PYTHONIOENCODING=utf-8` 대비.
+- 수집 입력은 **정규 파일만** 받는다(FIFO·소켓·장치는 `QPG-E309` — 읽기가 블록되지 않는다).
+  오류 `detail`은 리다크션(`token=`·`api_key=`)과 제어문자 정리를 거친 뒤 출력한다.
 
 ## 구조
 
@@ -126,7 +128,7 @@ quota_pool_guard/
 bin/            POSIX·Windows 런처
 docs/           PLAN.md(정본 계약) · ARCHITECTURE.md · RUNBOOK.md
 examples/       qpg.example.json · snapshot.example.json · freeze.example.json
-tests/          20파일 348 테스트 + support.py · workers.py
+tests/          21파일 360 테스트 + support.py · workers.py
 ```
 
 ## 하지 않는 것

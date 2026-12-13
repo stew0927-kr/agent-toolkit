@@ -207,7 +207,10 @@ class IngestTest(LedgerTest):
         target = self.tmp / "real.jsonl"
         target.write_text("{}\n", encoding="utf-8", newline="\n")
         link = self.tmp / "link.jsonl"
-        os.symlink(target, link)
+        try:
+            os.symlink(target, link)
+        except (OSError, NotImplementedError):
+            self.skipTest("심볼릭 링크를 만들 수 없는 환경")
         with self.assertRaises(InputError) as symlink:
             seal(link)
         self.assertEqual(symlink.exception.code, "QPG-E311")

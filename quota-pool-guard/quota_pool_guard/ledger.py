@@ -1538,7 +1538,9 @@ class QpgLedger:
         warnings = list(self.take_warnings())
         if not chain.verified:
             warnings.append("QPG-E601")
-        if any(not hold.is_active(current) for hold in holds):
+        # 만료됐는데 해제 기록이 없는 홀드(경고 W010). `holds`는 이미 살아있는 홀드만
+        # 담고 있으므로 그 위에서 검사하면 이 경고가 절대 나오지 않는다(v1.1 회귀).
+        if any(not hold.is_active(current) for hold in self.unreleased_holds()):
             warnings.append("QPG-W010")
         if record:
             try:

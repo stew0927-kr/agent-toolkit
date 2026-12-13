@@ -99,8 +99,9 @@ def ensure_utf8_stdio() -> None:
 
 
 def write_line(text: str, stream: TextIO | None = None) -> None:
+    """사람용·기계용 모든 줄은 여기로 나간다 — 직렬화 직전 `sanitize` 1회(§12.3)."""
     target = sys.stdout if stream is None else stream
-    target.write(text + "\n")
+    target.write(sanitize(text) + "\n")
     target.flush()
 
 

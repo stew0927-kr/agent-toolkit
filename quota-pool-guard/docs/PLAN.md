@@ -28,7 +28,7 @@
 | G8 | **모든 홀드는 만료 시각을 갖는다.** 영구 동결은 스키마·트리거·API 3중으로 불가능하다(최대 7일) | `holds_expiry_required`, `holds` CHECK, §8.1 |
 | G9 | **원장은 append-only이고 해시 체인으로 이어진다.** `UPDATE`·`DELETE`·`INSERT OR REPLACE`를 트리거가 막고, **보조 유니크 키(`origin_sha256`·`(source,source_key)`·`(window_kind,day_start)`·`chain.hash`)를 통한 우회까지** `recursive_triggers` 0/1에서 같은 결과로 막는다(v1.1) | §5.4, `test_triggers` |
 | G10 | **이웃 도구를 읽기만 한다.** 4종 입력(`budgetctl` DB, headless JSON, `prefix-guard` 감사 JSONL, `cron-guard` DB)은 `mode=ro`로 열거나 줄 단위로 읽는다. 쓰기는 0건 | `ingest`, §7 |
-| G11 | **동결은 체크리스트로 나간다.** cron-guard `disable`, run-journal 3줄, circuit-guard `trip`, 듀엣 Pause all 안내를 **정확한 명령 줄**로 만들어 `freeze_effects`에 남긴다. 대신 실행하지 않는다 | `checklist.build`, §8.3 |
+| G11 | **동결은 체크리스트로 나간다.** cron-guard `disable`, run-journal 4줄, circuit-guard `trip`, 듀엣 Pause all 안내를 **정확한 명령 줄**로 만들어 `freeze_effects`에 남긴다. 대신 실행하지 않는다 | `checklist.build`, §8.3 |
 | G12 | **멱등**: 같은 스냅샷 재입력은 `origin_sha256`으로 무시(경고), 같은 이벤트 재수집은 `(source, source_key)`로 무시, `unfreeze`는 두 번 해도 한 번만 해제된다 | unique index 3종, §7.4 |
 | G13 | **CLI 종료 코드가 뜻을 갖는다**: 0 OK · 1 사용법/설정 · 2 내부 · 3 hold · 4 fail-closed/입력 · 5 저장소 · 6 무결성 · 7 selftest · 130 중단 | §11.1 |
 | G14 | **Windows/Linux 동일 판정**: `newline="\n"`, `pathlib`, 8.3 단축 경로 해소, `.cmd` 런처, UTF-8 파이프 | §13 |
@@ -114,7 +114,7 @@
 | 3 | 정본 §3.3 입력 "`budgetctl` 원장" | `budgetctl` **DB를 직접 읽지 않고**(스키마가 v1.1 PLAN과 구현이 다르다) CLI `--json` 또는 DB 읽기 중 **검증된 하나**를 쓴다: 구현 실측에 맞춰 `reservations` 표를 `mode=ro`로 읽는다(§3.3.1) | 구현된 `budgetctl`은 `ledger`가 아니라 `reservations` 표이고 시각이 `REAL`이다. 문서의 v1.1 DDL을 그대로 읽으면 0건이 된다 |
 | 4 | brief "모든 홀드/동결은 만료 시각 필수" | 정책 홀드도 만료를 갖는다(`expires_at = now + policy_hold_minutes`, 기본 720분) | 홀드 종류에 따라 규칙을 나누면 구멍이 생긴다 |
 | 5 | brief "해시 체인 또는 무결성 트리거" | **둘 다** | 트리거는 같은 프로세스의 실수를, 체인은 파일 수준 변조를 잡는다 |
-| 6 | brief "220개 이상 테스트" | **20개 파일·348 테스트**로 계획(§14) | 하우스 스타일(320~440)과 맞춘다 |
+| 6 | brief "220개 이상 테스트" | **21개 파일·360 테스트**로 계획(§14) | 하우스 스타일(320~440)과 맞춘다 |
 
 ### 0.7 미확인·가정 (추측 금지 원칙에 따라 남김)
 
@@ -141,7 +141,7 @@
 | 판정 로직·수식(2배 탐지, 30% 홀드, 최후 보호, 원인 5개) | §6 |
 | 연동 계약 6종 실측 반영 | §3.3 |
 | 고유 오류/경고 코드 | §11.7 (`QPG-E*`·`QPG-W*`) |
-| 테스트 220개 이상(ID별 입력/기대) | §14 (20파일·348 테스트) + §14.4 규칙·오류코드 → 테스트 대응표 |
+| 테스트 220개 이상(ID별 입력/기대) | §14 (21파일·360 테스트) + §14.4 규칙·오류코드 → 테스트 대응표 |
 
 ---
 
@@ -192,7 +192,7 @@ quota-pool-guard/
     ├── __init__.py
     ├── support.py                 # 임시 DB·ManualClock·픽스처·명령 실행기 (§14.1)
     ├── workers.py                 # 멀티프로세스 워커(모듈 최상위 함수)
-    └── test_*.py                  # 20개 파일 (§14.2)
+    └── test_*.py                  # 21개 파일 (§14.2)
 ```
 
 ### 1.2 모듈 책임 (각 모듈이 아는 것 / 모르는 것)
@@ -608,13 +608,14 @@ cron-guard --db <path> enable  <job_id>
 | 계약 | 확인한 값 | 근거 |
 |---|---|---|
 | CLI | `init, start, step, intent, heartbeat, await-approval, approve, deny, complete, fail, watchdog, recover, inspect, doctor, selftest` | `python -m run_journal --help` |
-| 3줄 | `step --run R --step S --key …` → `intent --run R --step S --token …` → `complete --run R --step S --token … --effect applied --ref …` | `run-journal/README.md` |
+| 4줄 | `start --run R --steps S` → `step --run R --step S --key …` → `intent --run R --step S --token …` → `complete --run R --step S --token … --effect applied --ref …`. **`start` 없이 `step`은 exit 5(NOT_FOUND)**이고, 토큰은 `intent`가 아니라 **`step` 출력의 `token …` 줄**에서 나온다(2026-12-14 실행 실측) | `run-journal/README.md` + `python -m run_journal step` 실측 |
 | 종료 코드 | `0` 실행 · `10` 이미 완료 · `11` 승인 대기 · `12` 거부 · `13` 남이 실행 중 · `14` 결과 불명(해결 필요) · `15` 중복 결정 · `16` 같은 단계 다른 입력 · `17` digest 불일치 · `1/2/3/4/5/6/8` | README 표 + `run_journal/errors.py` `EXIT_NAMES` |
 | 계약 | `complete --effect applied`는 예약(intent) 없이는 `E311`로 거부 | README "Guarantees" |
 
-**`qpg`가 쓰는 방식**: 동결·해제 결정의 3줄을 **출력**한다(`freeze --json`의 `journal` 배열, `report`의 각주). 실행은 사람이 한다(`qpg`는 run-journal DB를 열지 않는다):
+**`qpg`가 쓰는 방식**: 동결·해제 결정의 4줄을 **출력**한다(`freeze --json`의 `journal` 배열, `report`의 각주). 실행은 사람이 한다(`qpg`는 run-journal DB를 열지 않는다):
 
 ```
+run-journal start    --run freeze-<hold_id> --steps freeze:<pool>
 run-journal step     --run freeze-<hold_id> --step freeze:<pool> --key "qpg:<hold_id>"
 run-journal intent   --run freeze-<hold_id> --step freeze:<pool> --token <t> --external-key "qpg:<hold_id>"
 run-journal complete --run freeze-<hold_id> --step freeze:<pool> --token <t> --effect applied --ref "<hold_id>"
@@ -2430,7 +2431,7 @@ v1.1의 차단 원리: 충돌행을 지우는 시점보다 **`BEFORE INSERT`가 
 | `anomalies` | `anomaly` | `anomaly_id` |
 | `chain` | `chain` | `seq` |
 | `freeze_effects` | `freeze_effect` | `hold_id‖US‖tool‖US‖target→action` |
-| `immutability_guard` | — | (INSERT·UPDATE·DELETE 모두 금지) |
+| `immutability_guard` | — | (한 행당 INSERT 1회 = 가드 기록 자체. UPDATE·DELETE·같은 `(kind, guard_key)` 재삽입은 금지) |
 
 **보조 유니크 키(가드 레코드가 아니라 표 자신을 보는 `BEFORE INSERT` 트리거)**
 
@@ -3192,7 +3193,7 @@ freeze --pool POOL (--minutes N | --until ISO) --reason TEXT [--dry-run]
 |---|---|---|
 | `duet` | `pause` | `duet: 앱에서 Settings → Scheduled tasks → Pause all (hold <hold_id> until <ISO>)` |
 | `cron-guard` | `disable` | `cron-guard --db <cron_guard_db> disable <job_id> --reason "QPG hold <hold_id> until <ISO>"` |
-| `cc-headless` | `pause` | `qpg check --pool cc-headless  # exit 3 이면 이 호출은 실행하지 않는다 (hold <hold_id>)` |
+| `cc-headless` | `pause` | `quota-pool-guard check --pool cc-headless  # exit 3 이면 이 호출은 실행하지 않는다 (hold <hold_id>)` |
 | `manual` | `journal` | (명령 없음 — journal 3줄만 남긴다) |
 | (선택) circuit-guard | `trip` | `circuit-guard --db <circuit_db> trip <breaker> --reason "QPG hold <hold_id>"` |
 
@@ -3221,17 +3222,19 @@ unfreeze (--pool POOL | --hold HOLD_ID | --all) --reason TEXT [--dry-run] [--jso
 - 해제 체크리스트는 `cron-guard enable <job_id>`(disable한 job만)와 `duet: Pause all 해제`를 낸다.
 - **`--all`**은 모든 풀의 유효 홀드를 해제한다(사고 대응용). `--all`에도 `--reason`이 필요하다.
 
-### 8.5 run-journal 3줄 (출력만)
+### 8.5 run-journal 4줄 (출력만)
 
 ```
+run-journal start    --run freeze-<hold_id> --steps freeze:<pool>
 run-journal step     --run freeze-<hold_id> --step freeze:<pool> --key "qpg:<hold_id>"
 run-journal intent   --run freeze-<hold_id> --step freeze:<pool> --token <T> --external-key "qpg:<hold_id>"
 run-journal complete --run freeze-<hold_id> --step freeze:<pool> --token <T> --effect applied --ref "<hold_id>"
 ```
 
-- `<T>`는 사람이 `run-journal intent`의 출력에서 받는다. `qpg`는 토큰을 만들지 않는다(그건 run-journal의 몫).
-- 해제는 `--run unfreeze-<hold_id> --step unfreeze:<pool>`.
-- `journal`은 `freeze --json`의 `journal` 배열(3개 문자열)과 `report`의 "동결 이력" 절에 나온다.
+- `start`가 첫 줄인 이유(v1.1 감독 실측): `run-journal step`은 `start --run … --steps …`가 만든 run에서만 동작한다. **`start` 없이 `step`을 부르면 `RJ-E309` exit 5(NOT_FOUND)**다. v1.1의 "3줄"은 그대로는 실행되지 않았다.
+- `<T>`는 사람이 **`step`의 출력**(`token <32 hex>`)에서 받는다. `intent`는 그 토큰을 요구하며 새 토큰을 만들지 않는다. `qpg`는 토큰을 만들지 않는다(그건 run-journal의 몫).
+- 해제는 `--run unfreeze-<hold_id> --step unfreeze:<pool>`(이번 범위에서는 출력하지 않는다 — 부록 H GAP-2).
+- `journal`은 `freeze --json`의 `journal` 배열(4개 문자열)과 사람용 출력의 `journal:` 줄에 나온다.
 
 ### 8.6 동결과 판정의 관계
 
@@ -3517,7 +3520,10 @@ $ quota-pool-guard freeze --pool duet-brief --minutes 240 --reason "주간 22% �
 hold 9c1d… duet-brief 240분 (2026-12-14T07:10:42Z까지)
   [1] duet: 앱에서 Settings → Scheduled tasks → Pause all (hold 9c1d… until 2026-12-14T07:10:42Z)
   [2] cron-guard --db ~/.cron-guard/cron-guard.db disable morning-brief-0800 --reason "QPG hold 9c1d… until 2026-12-14T07:10:42Z"
-  journal: run-journal step --run freeze-9c1d… --step freeze:duet-brief --key "qpg:9c1d…"
+  journal: run-journal start    --run freeze-9c1d… --steps freeze:duet-brief
+  journal: run-journal step     --run freeze-9c1d… --step freeze:duet-brief --key "qpg:9c1d…"
+  journal: run-journal intent   --run freeze-9c1d… --step freeze:duet-brief --token <T> --external-key "qpg:9c1d…"
+  journal: run-journal complete --run freeze-9c1d… --step freeze:duet-brief --token <T> --effect applied --ref "9c1d…"
 ```
 
 - 오류는 stderr: `QPG-E402: 주간 스냅샷이 6시간 넘었습니다 (age 7h12m > 6h) — snapshot --weekly ...`
@@ -3585,7 +3591,7 @@ hold 9c1d… duet-brief 240분 (2026-12-14T07:10:42Z까지)
 | `QPG-E306` | 시각 형식을 해석할 수 없습니다: {detail} | ISO8601 또는 epoch 초 | 1 |
 | `QPG-E307` | 시각이 1일 넘게 미래입니다: {detail} | `--at` 확인 | 1 |
 | `QPG-E308` | 수집 경로가 없습니다: {detail} | `--path` 확인 | 4 |
-| `QPG-E309` | 수집 경로가 디렉터리입니다: {detail} | `headless`만 디렉터리 허용 | 4 |
+| `QPG-E309` | 수집 경로가 디렉터리이거나 정규 파일이 아닙니다: {detail} | `headless`만 디렉터리 허용 · FIFO·장치는 거부 | 4 |
 | `QPG-E310` | 수집 파일이 상한(64MiB)을 넘습니다: {detail} | 파일을 나누세요 | 4 |
 | `QPG-E311` | 심링크 경로는 쓸 수 없습니다: {detail} | 실제 경로를 쓰세요 | 4 |
 | `QPG-E312` | 인코딩을 해석할 수 없습니다: {detail} | UTF-8로 저장 | 4 |
@@ -3733,22 +3739,24 @@ def sanitize(text: str) -> str:
     return _CTRL.sub("", _OSC.sub("", text))
 ```
 
-- 모든 **출력 경로**(사람용 요약·JSON 봉투·Markdown 리포트·`--out` 파일)가 이 함수를 1회 통과한다.
+- 모든 **출력 경로**(사람용 요약·JSON 봉투·Markdown 리포트·`--out` 파일)가 이 함수를 1회 통과한다. 구현상 두 관문이다: `jsonio.write_line`(모든 stdout/stderr 줄)과 `cli._write_out`(`--out` 파일), 여기에 `emit_envelope`의 직렬화 직전 1회. 오류 `detail`은 `redact`까지 거친 뒤 출력한다(§11, 부록 H AH-05).
 - `note`·`reason`은 **저장 시점**에도 제어문자를 거부한다(`QPG-E322`). 이중 방어인 이유: 원장에 들어간 제어문자는 나중 출력 경로가 늘면 다시 위험이 된다.
 - **저장 검증과 출력 정리는 다른 규칙이다**: `note`·`reason`·`actor`·`job` 이름은 **저장 시점에 모든 C0 제어문자(탭 `\t`·줄바꿈 `\n` 포함)** 를 거부한다(`QPG-E322`/`E107`, 한 줄 계약 — 여러 줄 메모가 필요하면 `note`를 여러 번 쓴다). 반면 `sanitize()`는 `\n`·`\t`를 **남긴다**(Markdown 리포트·JSON 정렬에 필요). 그래서 사람용 한 줄 출력에 값을 넣을 때는 `\n`을 공백으로 접는 `one_line()`을 한 번 더 통과한다(v1.1 추가 — v1.0은 sanitize가 `\n`을 남기는데 "줄바꿈 금지"라고 적어 실제 방어가 비어 있었다).
 
 ### 12.4 경로 봉인 (`ingest.seal`)
 
 ```
+0  len(str(raw)) > 1024 → QPG-E323            # 파일시스템 호출 **전**(2차 감독: ENAMETOOLONG이 E703으로 샜다)
 1  p = Path(raw).expanduser()
 2  if not p.is_absolute(): p = (cwd / p)
 3  if p.is_symlink() and not allow_symlink: QPG-E311   # realpath **전에** 원본 p로 검사
-4  real = Path(os.path.realpath(p))        # 8.3 단축명(RUNNER~1) 해소 + 정션/심링크 해소
+4  real = Path(os.path.realpath(p))        # 8.3 단축명(RUNNER~1) 해소 + 정션/심링크 해소 (OSError → E308)
 5  if must_exist and not real.exists(): QPG-E308
-6  if real.is_dir() and not allow_dir: QPG-E309
-7  size = real.stat().st_size; if size > max_bytes: QPG-E310
-8  if len(str(real)) > 1024: QPG-E323
-9  (쓰기 대상일 때) 허용 루트 검사 → QPG-E212
+6  st = real.stat(): 디렉터리 → allow_dir 아니면 E309
+                     정규 파일이 아님(FIFO·소켓·장치) → E309   # 2차 감독: FIFO에서 읽기가 영원히 블록됐다
+                     st.st_size > max_bytes → E310
+7  if len(str(real)) > 1024: QPG-E323
+8  (쓰기 대상일 때) 허용 루트 검사 → QPG-E212
 ```
 
 - **심링크 검사는 `realpath` 전에** 한다(`realpath` 후에는 `is_symlink()`가 항상 False다 — v1.0은 3단계로 적어 놓고 주석에서 "그 전에"라고 해 순서가 모순이었다. v1.1은 순서를 고쳤다).
@@ -4161,7 +4169,7 @@ def row_count(con, table: str) -> int
 | T-F08 | `--dry-run` | `holds`·`freeze_effects`·`chain` 불변 |
 | T-F09 | 같은 풀 두 번 freeze | 두 번째 `QPG-W011`, 같은 `hold_id`, 행 1 |
 | T-F10 | duet routine 1 + cron-guard job 1 | effects 2, 명령 문자열 정확 일치 |
-| T-F11 | `--with-breaker claude-api` | `circuit-guard ... trip claude-api ...` 1줄 추가 |
+| T-F11 | `--with-breaker claude-api` | `circuit-guard ... trip claude-api --reason "QPG hold …"` 1줄 추가 |
 | T-F12 | cron job이 원장에 없음 | `QPG-W019`, disable 줄 없음 |
 | T-F13 | `unfreeze --hold` | `releases` 1행, `enable` 체크리스트 |
 | T-F14 | 같은 홀드 두 번 unfreeze | 두 번째 `QPG-W012`, releases 1행 |
@@ -4314,7 +4322,24 @@ def row_count(con, table: str) -> int
 | T-Q09 | 같은 파일 ingest 동시 2 | 이벤트 중복 0 |
 | T-Q10 | doctor와 쓰기 동시 | doctor가 exit 0/1(손상 보고 없음) |
 
-**테스트 합계: 348** (파일 20). brief의 "220개 이상"을 넘고, v1.1에서 감사가 찾은 결함마다 회귀 테스트를 붙였다(T-G23/G24/G25·T-S13·T-L16·T-I21/I22 등).
+#### 14.2.21 `test_audit_hardening.py` — 12 (2차 감독 회귀)
+
+| ID | 입력 | 기대 |
+|---|---|---|
+| T-AH01 | `build_release(..., disable_breaker="claude-api")` | `circuit-guard --db … reset claude-api` — `--reason` 없음 |
+| T-AH02 | `journal_lines(hold)` | 4줄, 첫 줄 `run-journal start … --steps …` |
+| T-AH03 | `build(hold, cc-headless binding)` | `quota-pool-guard check --pool cc-headless …`(`qpg` 아님) |
+| T-AH04 | `seal(<FIFO>)` | `QPG-E309` (읽기 블록 없음) |
+| T-AH05 | `seal(/dev/null)` | `QPG-E309` |
+| T-AH06 | `seal(<1040자 경로>)` | `QPG-E323` (`E703` 아님) |
+| T-AH07 | `seal(<정규 파일>)` | realpath 그대로 |
+| T-AH08 | `write_line("a\x1b[2Jb\x07c")` | `"abc\n"`(C0·ANSI 제거) |
+| T-AH09 | `--json init --config <…/api_key=sk-…/qpg.json>` | 봉투 `error.detail`에 `api_key=***`, 원문 없음 |
+| T-AH10 | 사람용 오류 출력에 ESC 섞인 경로 | stderr에 `\x1b` 없음 |
+| T-AH11 | `cli._write_out(<ESC 포함 텍스트>)` | 파일에 ESC 없음 |
+| T-AH12 | 1분 홀드 후 10분 뒤 `report` | 활성 홀드 0 + `QPG-W010` |
+
+**테스트 합계: 360** (파일 21). brief의 "220개 이상"을 넘고, v1.1 감사(T-G23/G24/G25·T-S13·T-L16·T-I21/I22 등)와 2차 적대적 감독(부록 H, T-AH01~12)이 찾은 결함마다 회귀 테스트를 붙였다.
 
 
 ### 14.3 테스트 실행
@@ -4571,8 +4596,9 @@ python -m quota_pool_guard doctor
                      "command":"cron-guard --db ~/.cron-guard/cron-guard.db disable weekly-watch-sun --reason \"QPG hold 9c1d… until 2026-12-14T07:10:42Z\""},
                     {"target_tool":"duet","target_id":"weekly-watch","action":"pause",
                      "command":"duet: 앱에서 Settings → Scheduled tasks → Pause all (hold 9c1d… until 2026-12-14T07:10:42Z)"}],
-         "journal":["run-journal step --run freeze-9c1d… --step freeze:duet-routine --key \"qpg:9c1d…\"",
-                    "run-journal intent --run freeze-9c1d… --step freeze:duet-routine --token <T> --external-key \"qpg:9c1d…\"",
+         "journal":["run-journal start    --run freeze-9c1d… --steps freeze:duet-routine",
+                    "run-journal step     --run freeze-9c1d… --step freeze:duet-routine --key \"qpg:9c1d…\"",
+                    "run-journal intent   --run freeze-9c1d… --step freeze:duet-routine --token <T> --external-key \"qpg:9c1d…\"",
                     "run-journal complete --run freeze-9c1d… --step freeze:duet-routine --token <T> --effect applied --ref \"9c1d…\""],
          "dry_run":false},
  "error":null,"warnings":["QPG-W019"]}
@@ -4609,7 +4635,7 @@ python -m quota_pool_guard doctor
 ### C.2 루트 `README.md` 표 행
 
 ```markdown
-| [`quota-pool-guard/`](quota-pool-guard/README.md) | 5시간·주간 한도를 4개 풀로 나눠 쓰기 위한 배분·판정·시한부 동결(측정은 사람, 판정은 기계) · SQLite WAL 정수 ppm 원장 | `python -m unittest discover -s tests` (348) |
+| [`quota-pool-guard/`](quota-pool-guard/README.md) | 5시간·주간 한도를 4개 풀로 나눠 쓰기 위한 배분·판정·시한부 동결(측정은 사람, 판정은 기계) · SQLite WAL 정수 ppm 원장 | `python -m unittest discover -s tests` (360) |
 ```
 
 ### C.3 구현자 체크리스트 (한 장)
@@ -4706,7 +4732,7 @@ v1.0은 **감사 전 문서**였다. 아래 16개를 v1.1 작업에서 순서대
 | F8 | 이웃 도구 계약이 실측과 맞는가 | 6종 CLI·스키마·JSON 실행 재확인 | ❌ → **HIGH-2**(prefix session 레코드)·**MEDIUM-1**(budgetctl 종료 코드) 등 |
 | F9 | `fail_closed`가 exit 4로만 나가는가 | `check` 경로 전수 | ✅ (`plan`의 정적 오류는 exit 4·E402로 분리 명시) |
 | F10 | 홀드 만료 필수가 3중인가 | DDL + `freeze` 검증 + T-F07 | ✅ |
-| F11 | 테스트 348개가 §14 표와 1:1인가 | 파일별 행 수 == 표제 숫자, 합계 == 348 | ✅(자동 집계) |
+| F11 | 테스트 360개(2차 감독 후)가 §14 표와 1:1인가 | 파일별 행 수 == 표제 숫자, 합계 == 테스트 수 | ✅(자동 집계) |
 | F12 | `control-room`을 건드리는 문장이 없는가 | 문서 전체 `grep control-room` | ✅ §9.6 파일 계약과 "건드리지 않는다" 선언뿐 |
 | F13 | **`typeof` REAL 차단**이 실제로 되는가 | 각 INTEGER 열에 REAL 삽입 시도 | ❌ → **HIGH-1**(64열 CHECK 추가) |
 | F14 | 설정 화이트리스트가 문서의 모든 키를 받는가 | §2.3.1 ∩ 문서 키 ∩ 부록 A | ❌ → **HIGH-5**(4키 누락, 부록 A가 자체 검증서 실패) |
@@ -4756,7 +4782,7 @@ v1.0은 **감사 전 문서**였다. 아래 16개를 v1.1 작업에서 순서대
 | 정상 경로(스냅샷·이벤트·체인·홀드·해제·pools 시드) | 전부 성공 |
 | 뷰 기대값(`v_latest_weekly`·`v_snapshot_pairs`·`v_unreleased_holds`) | 일치 |
 | §6.3 표 7행·trim 1행 · §6.6.4 검산 · 부록 B.5 합계 | 재계산 일치 |
-| 테스트 표 | 20파일 348행, 파일별 표제 숫자와 합계 일치, §14.4가 104개 코드 전수 매핑 |
+| 테스트 표 | 20파일 348행(v1.1 시점), 파일별 표제 숫자와 합계 일치, §14.4가 104개 코드 전수 매핑 |
 
 ### G.3 남긴 가정·미검증 (정직하게)
 
@@ -4764,6 +4790,65 @@ v1.0은 **감사 전 문서**였다. 아래 16개를 v1.1 작업에서 순서대
 - `claude -p --output-format json`의 토큰 키 집합은 여전히 미확인(§0.7 A3) — 별칭 시도 후 `NULL` 유지.
 - hobble-audit prior(+11/+23/+55/+89%)는 **illustrative**이므로 `hobble_factor_ppm`의 근거는 "예시 선행값" 이상으로 주장하지 않는다.
 - `inputs`의 상한(64MiB)·`doctor` 10초 목표는 실제 대용량 파일로 측정하지 않았다(설계 상한).
+
+---
+
+## 부록 H. 2차 적대적 감독·교차검증 보고 (2026-12-14, 별도 적대적 감독)
+
+**방법**: ① v1.1 DDL을 실제 `sqlite3`(3.46.1, CPython 3.12.16)에 적용한 뒤 `recursive_triggers=OFF/ON` 두 모드에서 **26종 SQL 공격**을 실행 ② `repos/agent-toolkit`의 **실제** `budgetctl`·`cron-guard`·`prefix-guard`·`circuit-guard`·`run-journal` CLI/DB를 만들어 qpg의 수집·체크리스트와 맞붙임(문자열 대조가 아니라 실행) ③ `--out`·`--db`·`--config`·수집 경로에 심링크·`..`·절대 경로·FIFO·초장문 경로 공격 ④ §6.3 배분 표 7행·64셀 표·§6.6.4 검산 예를 독립 재계산 ⑤ 모든 출력 경로에 제어문자·비밀값 주입. **프로브 스크립트·임시 DB는 저장소에 남기지 않았다.**
+
+### H.1 답이 "차단"이었던 것 (공격 실패 = 방어 성공)
+
+| 공격 | 결과 (OFF/ON 동일) |
+|---|---|
+| append-only 10표의 `UPDATE`/`DELETE`/기본 키 `INSERT OR REPLACE` | 30/30 차단, 원본 행 보존 |
+| 보조 유니크 키 `REPLACE` 4종(`origin_sha256`·`(source,source_key)`·`(window_kind,day_start)`·`chain.hash`) | 4/4 차단, 원본 행 보존(`snapshots`·`events` COUNT 불변) |
+| `allocations`(복합 PK)·`plans` REPLACE | 차단 |
+| REAL 삽입(`weekly_used_ppm=4242.5`, `captured_at=1000.7`)·`chain.seq=1.5` | 거부(CHECK / datatype mismatch) |
+| `INSERT OR IGNORE` 중복(이벤트·스냅샷) | ABORT(IGNORE가 삼키지 않음) |
+| 만료 없는 홀드(`expires_at NULL`)·8일 홀드·0초 홀드 | 거부 |
+| `decisions`의 `hold`인데 `expires_at <= at`, `fail_closed`인데 `rule` 접두 불일치 | 거부 |
+| `anomalies` critical인데 ratio < 3.0 / `releases` 이중 해제 / 체인 seq 구멍·hash 중복 | 거부 |
+| 비대화형 풀 `reserve_ppm`(INSERT·UPDATE) | 거부 |
+| `immutability_guard` UPDATE/DELETE/REPLACE | 거부 |
+| `--out` = 원장·설정·수집 입력·심링크로 원장·부모 심링크로 루트 밖·`..` 탈출 | `QPG-E105`/`E212` |
+| 홀드 `--minutes 0`·`10081`·`--until` 8일/과거·재freeze(자동 연장) | `QPG-E106`·`W011`(연장 없음) |
+| `--reason`/`--note`/`--actor`의 C0 제어문자(개행·탭·ESC) | `QPG-E107`·`E322`·`E205` |
+| §6.3 배분 표 7행 · 64셀 표(코드 vs 문서) · §6.6.4 검산(25667·2_610_356·13_987·1_208_462) | **전부 일치**(접두 `QPG-` 차이만) |
+| `budgetctl` 실 DB(`reservations`, REAL 시각) 수집 | 2행 수락·재수집 중복 0(`W013`) |
+| `prefix-guard` 실 감사 JSONL(`run`/`request`/`session`/`run_end`) | `request` 3건만 이벤트화, `lost_tokens=1469`, `job=prefix:s-01` |
+| `cron-guard` 실 DB(jobs) | 존재·활성 job만 명령 생성, 없는 job은 `W019` |
+| `circuit-guard` 실 DB(breaker) | `state='open'` 읽기 성공 |
+
+### H.2 발견·수정한 결함 — 8건 (HIGH 2 · MEDIUM 3 · LOW 3)
+
+| # | 등급 | 결함 | 실측 근거 | 수정 | 회귀 |
+|---|---|---|---|---|---|
+| AH-01 | **HIGH** | `unfreeze`의 breaker 해제 명령이 `circuit-guard --db X reset <name> --reason "…"` — 실제 CLI는 `reset`에 `--reason`이 없다 | `python -m circuit_guard --db cg.db reset demo --reason "…"` → `CG-E100: unrecognized arguments` **exit 1** | `reset <name>`만 출력(`--reason` 제거, action은 enum 제약으로 `trip` 유지) | T-AH01 |
+| AH-02 | **HIGH** | run-journal "3줄"이 **실행 불가**: `step`이 `start`보다 먼저 오고, `<T>`를 `intent` 출력에서 받는다고 적었다 | 새 run id로 `run_journal step …` → `RJ-E309 exit 5 (run_not_found)`. `start --run R --steps S` 뒤에야 동작하고, 토큰은 `step` 출력의 `token …` | 4줄(start→step→intent→complete)로 교체, 토큰 출처를 step으로 명시(§3.3.5·§8.5·B.4·§10.7) | T-AH02 |
+| AH-03 | **MEDIUM** | `seal()`이 **FIFO·장치**를 통과시켜 읽기가 영원히 블록 | `snapshot --ingest prefix-guard --path <fifo>` → `timeout 5` **exit 124**(죽지 않음) | 정규 파일 검사(`stat.S_ISREG`) → `QPG-E309` | T-AH04·05 |
+| AH-04 | **MEDIUM** | 1024자 초과 경로가 `QPG-E323`이 아니라 **`QPG-E703` 내부 오류**: `is_symlink()`가 `ENAMETOOLONG`을 던지고 길이 검사는 그 뒤였다 | 1045자 경로 → `QPG-E703: OSError: [Errno 36]` | 길이 검사를 파일시스템 호출 **전**으로, `OSError` → `E308` | T-AH06 |
+| AH-05 | **MEDIUM** | `jsonio.redact()`가 **죽은 코드**이고 사람용·오류 출력이 `sanitize`를 지나지 않았다 — §11("detail은 리다크션·제어문자 정리 후 값")·§12.2·§12.3(T6)의 주장과 실제가 달랐다 | ESC 포함 경로의 사람용 오류가 ESC 그대로 출력. `token=`/`api_key=` 값이 stderr·봉투 `error.detail`에 그대로 | `write_line`이 항상 `sanitize`, 오류 payload·stderr는 `redact`+`one_line`, `--out`은 `sanitize` | T-AH08~11 |
+| AH-06 | LOW | `report`의 만료 홀드 경고가 **불가능한 조건**(이미 활성 홀드만 담긴 목록 위에서 `not is_active`) → `QPG-W010`이 절대 안 나옴 | 1분 홀드 후 10분 뒤 `report` → `W010` 없음 | 미해제 홀드 목록에서 판정 | T-AH12 |
+| AH-07 | LOW | 체크리스트 cc-headless 줄이 `qpg check …`(실행 파일 이름 `quota-pool-guard`와 불일치, `qpg`는 설치되지 않음). `scope_json`은 `quota-pool-guard check`라 한 화면에서 두 이름 | 코드 대조 | `qpg_cmd` 파라미터로 통일 | T-AH03 |
+| AH-08 | LOW(Windows CI) | `tests` 3곳이 `os.symlink`를 가드 없이 호출 — windows-latest에서 권한이 없으면 error(하우스 스타일은 `skipTest`) | `test_portability.test_w06`·`test_ingest.test_i16`·`test_hardening.test_z06` | `try/except (OSError, NotImplementedError) → skipTest` | 기존 3테스트 |
+
+### H.3 고치지 않고 남긴 것 (설계 판단이 필요 — 정직하게)
+
+| # | 항목 | 지금 상태 | 왜 남겼나 |
+|---|---|---|---|
+| GAP-1 | `check`의 원자성 | 주간·세션·계획·홀드 읽기는 `BEGIN IMMEDIATE` **밖**, 판정 삽입만 트랜잭션. 원칙 3("판정은 한 트랜잭션")과 문자적으로 다르다 | `store.read`가 자체 `BEGIN`을 열어 중첩 불가. 단일 트랜잭션화는 리팩터 범위가 크고, 판정은 id만 참조하므로 관측되는 손상은 없다(동시성 T-Q01~10 통과). **권한 판단이 필요해 손대지 않았다** |
+| GAP-2 | `unfreeze`의 breaker 복구 | `freeze --with-breaker NAME`은 `circuit-guard trip`을 안내하지만, `unfreeze`에 대응 플래그가 없어 트립된 서킷은 사람이 `circuit-guard reset`을 직접 해야 한다. `build_release(disable_breaker=…)`는 이제 올바르지만 **호출자 없음** | CLI 계약(§10.2)에 `unfreeze --with-breaker`가 없어 새 옵션을 임의로 만들지 않았다 |
+| GAP-3 | `freeze_effects.action` enum | `reset`/`enable` 값이 없어 해제 명령이 `disable`·`trip`으로 기록된다(명령 문자열은 정확) | 스키마 버전 변경(migration)이 필요 |
+| GAP-4 | `Store.connect(allow_outside_root=…)` | 인자만 받고 쓰지 않는다(경로 봉인은 `cli._guard_out_path`·`ingest.seal`이 한다) | 공개 시그니처(§4.7)에 있어 제거는 계약 변경 |
+| GAP-5 | CI 배선 | `.github/workflows/ci.yml`의 `TOOLS`에 `quota-pool-guard`가 없고 루트 README 표 행도 없다(부록 C.1/C.2 그대로 필요) | 이 작업은 "푸시·CI 설정은 메인에서" 지시대로 넘긴다 |
+
+### H.4 이번 감독이 확인하지 못한 것
+
+- **Windows에서 실제 실행하지 않았다**(Linux 샌드박스, CPython 3.12.16 / SQLite 3.46.1). Windows 항목(8.3 단축 경로·`sys.executable`·`PYTHONIOENCODING`·`newline="\n"`·`monotonic >=`)은 코드·테스트 **정적 확인**과 symlink skip 가드로만 다뤘다. CI에서 windows-latest 1회 실행이 최종 증거다.
+- `budgetctl`의 `ledger` 표는 이 저장소에 여전히 없다(`reservations`만 실측).
+- `ingest.max_bytes`(64MiB)·`doctor` 10초 목표는 대용량 파일로 측정하지 않았다.
+- `count(*)` 기반 `_probe_append_only`(doctor D11)는 **가드 트리거가 살아 있는** DB만 검사한다(트리거를 먼저 지운 변조는 `doctor`가 아니라 파일 수준 체인/앵커가 잡는다).
 
 ---
 
