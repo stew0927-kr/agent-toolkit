@@ -162,7 +162,11 @@ class Store:
             con.close()
             raise _as_store_error(exc) from None
         store = cls(con, target, read_only=read_only, retry=retry)
-        store.state = store._identity_state(create=create)
+        try:
+            store.state = store._identity_state(create=create)
+        except BaseException:
+            store.close()
+            raise
         return store
 
     def _identity_state(self, *, create: bool) -> str:
