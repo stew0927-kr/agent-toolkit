@@ -1,0 +1,8 @@
+{"schema":"qpg-cli/1","ok":true,"command":"snapshot","at":"2026-12-14T03:10:42Z",
+ "data":{"snapshot":{"snapshot_id":"3f2a9c0d7b1e4a5f8c6d2b9a0e1f3a4b",
+                     "captured_at":1797217842,"captured_at_iso":"2026-12-14T03:10:42Z",
+                     "weekly":{"used_ppm":641000,"remaining_ppm":359000,"pct":"64.10%"},
+                     "session":{"used_ppm":120000,"remaining_ppm":880000,"pct":"12.00%"},
+                     "credits":null,"source":"manual","source_ref":null,"note":null},
+         "deduplicated":false,"previous_snapshot_id":null,"chain_seq":2,"warnings":[]},
+ "error":null,"warnings":[]}

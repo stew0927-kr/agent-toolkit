@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "db_path": "qpg.db",
+  "display_tz": "Asia/Seoul",
+  "utc_offset_minutes": null,
+  "actor": "local-user",
+  "busy_timeout_ms": 5000,
+  "snapshot_max_age_sec": 21600,
+  "session_max_age_sec": 3600,
+  "thresholds": {
+    "guarded_remaining_ppm": 300000,
+    "tight_remaining_ppm": 150000,
+    "critical_remaining_ppm": 50000,
+    "session_high_ppm": 800000,
+    "session_critical_ppm": 950000,
+    "spike_ratio_ppm": 2000000,
+    "spike_min_delta_ppm": 20000,
+    "baseline_days": 7,
+    "baseline_min_days": 3
+  },
+  "policy": {
+    "max_hold_minutes": 10080,
+    "default_hold_minutes": 120,
+    "policy_hold_minutes": 720,
+    "reason_min_len": 8,
+    "hobble_factor_ppm": 1110000,
+    "plan_max_age_sec": 21600,
+    "est_ppm_default": {
+      "cc-interactive": 5000,
+      "cc-headless": 20000,
+      "duet-brief": 2000,
+      "duet-routine": 5000
+    }
+  },
+  "pools": {
+    "cc-interactive": {"weight_ppm": 400000, "reserve_ppm": 50000, "priority": 1, "enabled": true},
+    "cc-headless":    {"weight_ppm": 300000, "reserve_ppm": 0,     "priority": 2, "enabled": true},
+    "duet-brief":     {"weight_ppm": 200000, "reserve_ppm": 0,     "priority": 3, "enabled": true},
+    "duet-routine":   {"weight_ppm": 100000, "reserve_ppm": 0,     "priority": 4, "enabled": true}
+  },
+  "quota": {"weekly_nano": null},
+  "ingest": {
+    "budgetctl":     {"enabled": true, "path": "~/.budgetctl/ledger.db", "table": "reservations", "since_days": 30},
+    "headless":      {"enabled": true, "path": "~/logs/claude-headless.jsonl", "default_model": null},
+    "prefix_guard":  {"enabled": true, "path": "~/logs/cache.audit.jsonl"},
+    "cron_guard":    {"enabled": true, "path": "~/.cron-guard/cron-guard.db"},
+    "circuit_guard": {"enabled": true, "path": "~/.circuit-guard/circuit.db"},
+    "max_bytes": 67108864,
+    "max_skip_ratio_ppm": 100000
+  },
+  "routines": [
+    {"id": "morning-brief", "pool": "duet-brief", "tool": "duet", "job_id": null},
+    {"id": "conditional-check", "pool": "duet-brief", "tool": "duet", "job_id": null},
+    {"id": "weekly-watch", "pool": "duet-routine", "tool": "cron-guard", "job_id": "weekly-watch-sun"},
+    {"id": "nightly-batch", "pool": "cc-headless", "tool": "cc-headless", "job_id": null}
+  ],
+  "chain_anchor_path": null,
+  "report": {"default_since": "7d", "max_rows": 200}
+}

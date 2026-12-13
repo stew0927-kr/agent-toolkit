@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quota-pool-guard"
+version = "0.1.0"
+description = "Split a 5-hour/weekly AI quota across pools with expiring holds — stdlib only"
+requires-python = ">=3.10"
+dependencies = []
+readme = "README.md"
+keywords = ["quota", "budget", "sqlite", "stdlib", "guard"]
+
+[project.scripts]
+quota-pool-guard = "quota_pool_guard.cli:main"
+
+[tool.setuptools]
+packages = ["quota_pool_guard"]
